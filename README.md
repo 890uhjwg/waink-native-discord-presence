@@ -343,7 +343,7 @@ It writes what it does to `waink-native-discord-presence.log` beside the DLL. Lo
 
 ## The in-game menu
 
-Press **Insert** in the game to open the menu. It changes the settings that are a choice or a switch, and each change is written to `waink-native-discord-presence.ini` at once and shown on Discord within seconds (Discord takes one update every four seconds). The foot of the menu shows, live, what your profile says: the two lines and the hover text.
+Press **Insert** in the game to open the menu. It changes the settings that are a choice or a switch, and each change is written to `waink-native-discord-presence.ini` at once and shown on Discord within seconds (Discord takes one update every four seconds). The foot of the menu shows, live, what your profile says: the two lines and the hover text, with their emoji in colour as Discord shows them. Windows' DirectWrite draws those; it is loaded from System32 the first time the menu draws, not imported, and without it the preview leaves the emoji out.
 
 | Key | Does |
 | --- | --- |

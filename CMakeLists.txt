@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(waink_native_discord_presence VERSION 0.3.0 LANGUAGES CXX)
+project(waink_native_discord_presence VERSION 0.3.1 LANGUAGES CXX)
 
 # One DLL with nothing beside it: the C runtime is linked in.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

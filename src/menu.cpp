@@ -11,6 +11,9 @@
 #include "ini_edit.hpp"
 #include "log.hpp"
 
+#include <d2d1.h>
+#include <dwrite.h>
+
 #include <atomic>
 #include <cstdio>
 #include <cwchar>
@@ -165,10 +168,9 @@ std::string narrow(const wchar_t* w)
     return s;
 }
 
-// The line without its emoji, which GDI draws as empty boxes: what is left reads the same.
-std::wstring plain(const std::string& line)
+// The line without its emoji, for when DirectWrite cannot draw them: GDI draws them as outlines.
+std::wstring plain(const std::wstring& w)
 {
-    const std::wstring w = wide(line);
     std::wstring out;
     for (std::size_t i = 0; i < w.size(); ++i) {
         const wchar_t c = w[i];
@@ -265,6 +267,89 @@ void show(bool open)
         KillTimer(g_panel, 1);
         ShowWindow(g_panel, SW_HIDE);
     }
+}
+
+// The preview's lines in colour, emoji and all, as Discord shows them: DirectWrite draws colour
+// emoji, GDI cannot. Its DLLs are loaded from System32 the first time, not imported, so the mod
+// loads without them, and the preview is then drawn by GDI without the emoji. Menu thread only.
+struct Line {
+    const std::wstring* words;
+    RECT box;
+    COLORREF colour;
+};
+
+bool colour_lines(HDC dc, const RECT& all, float size, const Line* lines, int count)
+{
+    static ID2D1Factory* d2d = nullptr;
+    static IDWriteFactory* write = nullptr;
+    static ID2D1DCRenderTarget* target = nullptr;
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        using MakeD2D = HRESULT(WINAPI*)(D2D1_FACTORY_TYPE, REFIID, const D2D1_FACTORY_OPTIONS*, void**);
+        using MakeWrite = HRESULT(WINAPI*)(DWRITE_FACTORY_TYPE, REFIID, IUnknown**);
+        const HMODULE d2d_dll = LoadLibraryExW(L"d2d1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        const HMODULE write_dll = LoadLibraryExW(L"dwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        const auto make_d2d = d2d_dll ? reinterpret_cast<MakeD2D>(reinterpret_cast<void*>(GetProcAddress(d2d_dll, "D2D1CreateFactory"))) : nullptr;
+        const auto make_write = write_dll ? reinterpret_cast<MakeWrite>(reinterpret_cast<void*>(GetProcAddress(write_dll, "DWriteCreateFactory"))) : nullptr;
+        if (!make_d2d || !make_write
+            || FAILED(make_d2d(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), nullptr, reinterpret_cast<void**>(&d2d)))
+            || FAILED(make_write(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(&write)))) {
+            write = nullptr;
+            NRP_LOG("menu: DirectWrite is not available, so the preview leaves out the emoji");
+        }
+    }
+    if (!d2d || !write)
+        return false;
+    if (!target) {
+        const D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
+            D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96.0f, 96.0f);
+        if (FAILED(d2d->CreateDCRenderTarget(&properties, &target))) {
+            target = nullptr;
+            return false;
+        }
+    }
+    IDWriteTextFormat* format = nullptr;
+    if (FAILED(write->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+                                       DWRITE_FONT_STRETCH_NORMAL, size, L"en-us", &format)))
+        return false;
+    format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    IDWriteInlineObject* ellipsis = nullptr; // a line too long for the panel ends in "…", as GDI's do
+    if (SUCCEEDED(write->CreateEllipsisTrimmingSign(format, &ellipsis))) {
+        const DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+        format->SetTrimming(&trimming, ellipsis);
+    }
+    bool drawn = false;
+    GdiFlush(); // what GDI drew so far is under the text
+    if (SUCCEEDED(target->BindDC(dc, &all))) {
+        target->BeginDraw();
+        ID2D1SolidColorBrush* brush = nullptr;
+        for (int i = 0; i < count; ++i) {
+            const COLORREF c = lines[i].colour;
+            const D2D1_COLOR_F colour{GetRValue(c) / 255.0f, GetGValue(c) / 255.0f, GetBValue(c) / 255.0f, 1.0f};
+            if (brush)
+                brush->SetColor(colour);
+            else if (FAILED(target->CreateSolidColorBrush(colour, &brush)))
+                break;
+            const RECT& b = lines[i].box;
+            target->DrawText(lines[i].words->c_str(), static_cast<UINT32>(lines[i].words->size()), format,
+                             D2D1::RectF(static_cast<float>(b.left), static_cast<float>(b.top), static_cast<float>(b.right), static_cast<float>(b.bottom)),
+                             brush, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT | D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        }
+        const HRESULT result = target->EndDraw();
+        drawn = brush && SUCCEEDED(result);
+        if (brush)
+            brush->Release();
+        if (result == D2DERR_RECREATE_TARGET) {
+            target->Release();
+            target = nullptr;
+        }
+    }
+    if (ellipsis)
+        ellipsis->Release();
+    format->Release();
+    return drawn;
 }
 
 void key_name(unsigned key, wchar_t* out, int size)
@@ -377,10 +462,16 @@ void draw(HDC dc, const RECT& all)
     SelectObject(dc, small_font);
     if (lines[0].empty() && lines[1].empty() && lines[2].empty())
         lines[0] = L"Grand Theft Auto VI (no text: the title, the picture and the time played)";
-    text(lines[0].c_str(), left, preview + px(26), right, preview + px(48), kText, DT_LEFT);
-    text(lines[1].c_str(), left, preview + px(48), right, preview + px(70), kText, DT_LEFT);
-    if (!lines[2].empty())
-        text((L"On hover: " + lines[2]).c_str(), left, preview + px(70), right, preview + px(92), kDim, DT_LEFT);
+    const std::wstring hover = lines[2].empty() ? std::wstring() : L"On hover: " + lines[2];
+    const Line shown[3] = {{&lines[0], {left, preview + px(26), right, preview + px(48)}, kText},
+                           {&lines[1], {left, preview + px(48), right, preview + px(70)}, kText},
+                           {&hover, {left, preview + px(70), right, preview + px(92)}, kDim}};
+    const int count = hover.empty() ? 2 : 3;
+    if (!colour_lines(dc, all, static_cast<float>(px(15)), shown, count))
+        for (int i = 0; i < count; ++i) {
+            const RECT& b = shown[i].box;
+            text(plain(*shown[i].words).c_str(), b.left, b.top, b.right, b.bottom, shown[i].colour, DT_LEFT);
+        }
 
     wchar_t open[32], hint[128];
     key_name(g_key, open, static_cast<int>(std::size(open)));
@@ -546,7 +637,7 @@ bool changed() { return g_changed.exchange(false); }
 
 void preview(const std::string& details, const std::string& state, const std::string& hover)
 {
-    const std::wstring now[3] = {plain(details), plain(state), plain(hover)};
+    const std::wstring now[3] = {wide(details), wide(state), wide(hover)};
     bool changed = false;
     {
         std::lock_guard<std::mutex> hold(g_preview_lock);
