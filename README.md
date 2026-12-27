@@ -4,6 +4,9 @@ Discord Rich Presence for Grand Theft Auto VI on PC runners (Vodka, larp, larp-m
 
 It is named after WAiNK, the AI assistant on the phone in GTA VI, which keeps an eye on everything you do.
 
+<img width="1920" height="1080" alt="1-driving-wanted" src="https://github.com/user-attachments/assets/29b4bc97-3a4a-42d4-9bf0-7413c693e840" />
+
+
 ## No dependencies
 
 - **No mod framework.** It needs no VISE, ViceHook, ScriptHook, ASI loader or plugin host. The runner loads it as it loads any mod, and it finds what it needs in the game by itself.
