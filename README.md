@@ -537,6 +537,26 @@ ctest --test-dir build -C Release --output-on-failure
 - `inspect_game [seconds]`: a read-only look at a running game from outside it. It shows the runner and its settings as the mod would see them, the natives and whether other mods detour them, the engine table, and then the pause flag and the player as you play.
 - `presence_demo [seconds]`: sets a sample presence on your Discord profile for some seconds, then clears it.
 
+### Builds you can check
+
+Releases are built by GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) from the tagged commit, in the open; no one uploads a DLL by hand. Each release carries:
+
+- `SHA256SUMS`, the checksum of each file, and `BUILD-INFO.txt`, the commit, the workflow run and the compiler version it was built with;
+- a signed record of where the DLL came from (a build provenance attestation), which anyone can check against this repository:
+
+  ```sh
+  gh attestation verify waink-native-discord-presence.dll --repo 890uhjwg/waink-native-discord-presence
+  ```
+
+The build is reproducible: the same commit built with the same MSVC version gives the same bytes, wherever and by whoever it is built, and the workflow checks this on every run by building twice in different folders. The DLL holds nothing of the machine or the person that built it: no build time (`/Brepro` puts a hash of the contents in its place), no file paths, no debug-file path and no record of the tools (`/emittoolversioninfo:no`). To check a release yourself, check out its commit and, with the compiler version `BUILD-INFO.txt` names:
+
+```sh
+cmake -S . -B build -A x64
+cmake --build build --config Release
+```
+
+then compare `build/Release/waink-native-discord-presence.dll` with `SHA256SUMS`.
+
 ## Credits
 
 - [Alexr03](https://github.com/Alexr03)'s x3 mods ([x3GPS](https://github.com/Alexr03/x3GPS), [x3Vice](https://github.com/Alexr03/x3Vice), x3QoL and the rest, MIT) showed how a DLL hooks the game with no framework. The 1.0.2.1 engine addresses, the mission list, vehicle names and stat names come from x3Vice. `src/vehicles.inc` is made from its names by `tools/make_vehicles.py`.
