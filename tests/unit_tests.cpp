@@ -7,12 +7,14 @@
 #include <cstring>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "catalogue.hpp"
 #include "config.hpp"
 #include "discord_ipc.hpp"
 #include "held.hpp"
 #include "hook.hpp"
+#include "ini_edit.hpp"
 #include "joaat.hpp"
 #include "missions.hpp"
 #include "vehicles.hpp"
@@ -1066,6 +1068,84 @@ void held_for()
     CHECK(gap.update(true, 18000));
 }
 
+// The in-game menu's edits of the settings file: one line changes, the rest stays as it was.
+void ini_edits()
+{
+    using nrp::ini_edit::set;
+    using nrp::ini_edit::unset;
+    const std::string text = "; notes\n[discord]\n; How much to show\npreset = standard\nelapsed=1\n\n[experimental]\n; money = 1\n"
+                             "; {chapter} is the chapter = not a key\nmission_format = {chapter}\n\n[advanced]\ndebug = 0\n";
+    // A line that is there: its value changes, its spacing stays.
+    CHECK_EQ(set(text, "discord", "preset", "full"), "; notes\n[discord]\n; How much to show\npreset = full\nelapsed=1\n\n[experimental]\n; money = 1\n"
+                                                      "; {chapter} is the chapter = not a key\nmission_format = {chapter}\n\n[advanced]\ndebug = 0\n");
+    CHECK(set(text, "discord", "elapsed", "0").find("\nelapsed=0\n") != std::string::npos);
+    CHECK(set(text, "DISCORD", "Preset", "xbox").find("\npreset = xbox\n") != std::string::npos); // names in any case
+    // A commented-out line comes back where it was, under its note.
+    CHECK(set(text, "experimental", "money", "0").find("[experimental]\nmoney = 0\n; {chapter}") != std::string::npos);
+    // A note with an = in it is not a key.
+    CHECK(set(text, "experimental", "chapter", "1").find("mission_format = {chapter}\nchapter = 1\n\n[advanced]") != std::string::npos);
+    // Not there: at the end of its section, before the blank line.
+    CHECK(set(text, "discord", "large_image", "logo").find("elapsed=1\nlarge_image = logo\n\n[experimental]") != std::string::npos);
+    // An empty value.
+    CHECK(set(text, "discord", "preset", "").find("\npreset =\n") != std::string::npos);
+    // No such section: a new one at the end.
+    CHECK_EQ(set("[a]\nx = 1", "display", "time_format", "24h"), "[a]\nx = 1\n\n[display]\ntime_format = 24h\n");
+    CHECK_EQ(set("", "display", "time_format", "24h"), "[display]\ntime_format = 24h\n");
+    // Windows line endings stay Windows line endings.
+    CHECK_EQ(set("[d]\r\na = 1\r\n", "d", "b", "2"), "[d]\r\na = 1\r\nb = 2\r\n");
+    CHECK_EQ(set("[d]\r\na = 1\r\n", "d", "a", "3"), "[d]\r\na = 3\r\n");
+    // The last of two lines is the one the parser keeps, so that one changes.
+    CHECK_EQ(set("[d]\na = 1\na = 2\n", "d", "a", "3"), "[d]\na = 1\na = 3\n");
+    // Another section's key of the same name is left alone.
+    CHECK_EQ(set("[a]\ndebug = 0\n[advanced]\ndebug = 0\n", "advanced", "debug", "1"), "[a]\ndebug = 0\n[advanced]\ndebug = 1\n");
+    // Unset comments the line out, so the preset decides again; nothing else changes.
+    CHECK_EQ(unset("[experimental]\nmoney = 1\nsong = 1\n", "experimental", "money"), "[experimental]\n; money = 1\nsong = 1\n");
+    CHECK_EQ(unset("[experimental]\n; money = 1\n", "experimental", "money"), "[experimental]\n; money = 1\n");
+    CHECK_EQ(unset("[x]\nmoney = 1\n", "experimental", "money"), "[x]\nmoney = 1\n");
+
+    // On the settings file the mod comes with: each change is one line, and the settings read back as set.
+    const std::string sample = nrp::ini_edit::read(NRP_SAMPLE_INI);
+    CHECK(!sample.empty());
+    auto lines_changed = [](const std::string& a, const std::string& b) {
+        auto split = [](const std::string& t) {
+            std::vector<std::string> out;
+            std::size_t at = 0;
+            while (at <= t.size()) {
+                const std::size_t nl = t.find('\n', at);
+                out.push_back(t.substr(at, nl == std::string::npos ? std::string::npos : nl - at));
+                if (nl == std::string::npos)
+                    break;
+                at = nl + 1;
+            }
+            return out;
+        };
+        const auto x = split(a), y = split(b);
+        int changed = x.size() > y.size() ? static_cast<int>(x.size() - y.size()) : static_cast<int>(y.size() - x.size());
+        for (std::size_t i = 0; i < x.size() && i < y.size(); ++i)
+            changed += x[i] != y[i];
+        return changed;
+    };
+    const std::string full = set(sample, "discord", "preset", "full");
+    CHECK(lines_changed(sample, full) == 1);
+    const nrp::Config as_full = nrp::Config::from(nrp::Ini::parse(full));
+    CHECK(as_full.layout == "full" && as_full.money && as_full.song && as_full.mission && as_full.progress);
+    const std::string no_money = set(full, "experimental", "money", "0");
+    CHECK(lines_changed(full, no_money) == 1);
+    CHECK(!nrp::Config::from(nrp::Ini::parse(no_money)).money);
+    // The menu's preset row comments the experimental lines out again, so the preset decides them.
+    std::string back = set(no_money, "discord", "preset", "full");
+    for (const char* key : {"song", "progress", "mission", "money"})
+        back = unset(back, "experimental", key);
+    CHECK(nrp::Config::from(nrp::Ini::parse(back)).money);
+    const std::string clock_24h = set(sample, "display", "time_format", "24h");
+    CHECK(lines_changed(sample, clock_24h) == 1);
+    CHECK_EQ(nrp::Config::from(nrp::Ini::parse(clock_24h)).time_format, std::string("24h"));
+    const std::string picture = set(sample, "discord", "large_image", "");
+    CHECK_EQ(nrp::Config::from(nrp::Ini::parse(picture)).large_image, std::string(""));
+    CHECK(nrp::Config::from(nrp::Ini::parse(sample)).menu_key == 0x2Du);
+    CHECK(nrp::Config::from(nrp::Ini::parse(set(sample, "advanced", "menu_key", "0"))).menu_key == 0u);
+}
+
 int main()
 {
     templates();
@@ -1086,6 +1166,7 @@ int main()
     on_foot();
     presets();
     held_for();
+    ini_edits();
     std::printf("%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

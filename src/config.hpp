@@ -111,6 +111,7 @@ struct Config {
         0x20D007B80AB8D37FULL, // CAM::IS_SCREEN_FADED_OUT
     };
     bool debug = false;
+    unsigned menu_key = 0x2D; // [advanced] menu_key: the key that opens the in-game menu, a Windows virtual-key number (45, Insert); 0 for none
 
     static Config from(const Ini& ini);
     static std::map<std::uint32_t, std::string> default_weather();

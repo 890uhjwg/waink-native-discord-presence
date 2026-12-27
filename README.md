@@ -8,7 +8,7 @@ It is named after WAiNK, the AI assistant on the phone in GTA VI, which keeps an
 
 - **No mod framework.** It needs no VISE, ViceHook, ScriptHook, ASI loader or plugin host. The runner loads it as it loads any mod, and it finds what it needs in the game by itself.
 - **No Discord SDK, no bridge program.** It talks to the Discord client on your computer through Discord's local pipe, the same one the official SDK uses. Nothing else runs beside the game.
-- **No runtime to install.** The C++ runtime is built into the DLL. Its only imports are Windows' own `kernel32`, `user32`, `shell32` and `version`.
+- **No runtime to install.** The C++ runtime is built into the DLL. Its only imports are Windows' own `kernel32`, `user32`, `gdi32` (to draw the menu), `shell32` and `version`.
 - **No art to upload, no application to make.** It uses Discord's own *Grand Theft Auto VI* application, so your profile shows the game's official name, icon and cover art, as for any game Discord knows. Nothing to register on Discord's developer site.
 
 ## What it shows
@@ -338,6 +338,28 @@ To remove it, delete the DLL.
 
 It writes what it does to `waink-native-discord-presence.log` beside the DLL. Look there first if nothing shows.
 
+## The in-game menu
+
+Press **Insert** in the game to open the menu. It changes the settings that are a choice or a switch, and each change is written to `waink-native-discord-presence.ini` at once and shown on Discord within seconds (Discord takes one update every four seconds). The foot of the menu shows, live, what your profile says: the two lines and the hover text.
+
+| Key | Does |
+| --- | --- |
+| Insert | Opens and closes the menu |
+| Q, E | Change the tab: Profile, Display or Extras |
+| Up, Down | Move between rows |
+| Left, Right, Enter | Change the row |
+| Backspace, Escape | Close |
+
+While the menu is open these keys do not reach the game.
+
+| Tab | Rows |
+| --- | --- |
+| Profile | Preset, Time played, Picture (box art, icon or Discord's default), Runner on hover, Graphics on hover |
+| Display | Clock (as the game, 12- or 24-hour), Speed (as the game, mph or km/h), Temperature (as the game, °F or °C), Short song names, Artist names |
+| Extras | Song on the radio, Completion, Chapter, Money (the experimental parts), Song list (the catalogue), Debug log |
+
+Choosing a preset in the menu comments out the experimental lines (`; money = 1`), so the preset decides them again. The lines' templates and the names stay in the settings file, to edit by hand; those are read when the game starts. `[advanced] menu_key` picks another key (a [Windows virtual-key number](https://learn.microsoft.com/windows/win32/inputdev/virtual-key-codes), 36 for Home), and `0` leaves the menu off. Like x3GPS's, the menu is a panel laid over the game's window, not drawn into the game's frames, so a recording of the game alone does not show it.
+
 ## Settings
 
 Every setting is in [`config/waink-native-discord-presence.ini`](config/waink-native-discord-presence.ini), with what it does. Each has a default, so the file is optional: delete a line, or the whole file, to use the default.
@@ -422,6 +444,7 @@ With `[advanced] debug = 1` the log names the hash of each weather type, station
 | `[runner] settings` | empty | the runner's settings file, if it is not where the runner keeps it |
 | `[graphics] resolution`, `preset`, `upscaler`, `framegen` | empty | empty reads them from the runner; written, they show as written |
 | `[advanced] debug` | `0` | write what the mod sees to `waink-native-discord-presence.log` |
+| `[advanced] menu_key` | `45` | the key that opens the [in-game menu](#the-in-game-menu), a Windows virtual-key number (45 Insert, 36 Home); `0` for no menu |
 | `[advanced] tick_natives` | three natives | the natives detoured to run on the game's script thread (see [How it works](#how-it-works)) |
 
 ### Placeholders
@@ -532,10 +555,11 @@ ctest --test-dir build -C Release --output-on-failure
 
 `build\Release` then holds `waink-native-discord-presence.dll` and `waink-native-discord-presence.ini`.
 
-- `unit_tests`: templates, the presence, Discord's messages, the settings file, runner detection on made-up runners, the location lookup, weather naming, vehicle names, and the detour on a function of its own.
+- `unit_tests`: templates, the presence, Discord's messages, the settings file and the menu's edits of it, runner detection on made-up runners, the location lookup, weather naming, vehicle names, and the detour on a function of its own.
 - `offline_scan <exe>` (run by ctest when `NRP_GAME_EXE` is set): the native scan and lock finder on the game's exe from disk. It checks them against the addresses the x3 mods hardcode for 1.0.2.1, and checks the engine functions' bytes and where the weather table is found.
 - `inspect_game [seconds]`: a read-only look at a running game from outside it. It shows the runner and its settings as the mod would see them, the natives and whether other mods detour them, the engine table, and then the pause flag and the player as you play.
 - `presence_demo [seconds]`: sets a sample presence on your Discord profile for some seconds, then clears it.
+- `menu_preview <settings.ini> <out.bmp> [tab] [row] [scale%]`: draws the in-game menu's panel into an image, to see its layout without the game.
 
 ### Builds you can check
 

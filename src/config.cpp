@@ -336,6 +336,8 @@ Config Config::from(const Ini& ini)
             c.tick_natives = natives;
     }
     c.debug = ini.get_bool("advanced", "debug", c.debug);
+    if (const int key = ini.get_int("advanced", "menu_key", static_cast<int>(c.menu_key)); key >= 0 && key <= 0xFE)
+        c.menu_key = static_cast<unsigned>(key);
     return c;
 }
 

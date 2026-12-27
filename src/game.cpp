@@ -103,7 +103,9 @@ constexpr std::uint64_t kSportsPed = 0x9F0E5AAAC37EC2B4;             // PED::_IS
 constexpr std::uint64_t kMinigameProgress = 0x1B7E4CAC5E23FB0F;      // PLAYER::_GET_MINIGAME_INTERACTION_PROGRESS (Player) -> float
 constexpr std::uint64_t kItemUseTask = 0xB5664A396CABC709;           // TASK::_IS_PED_RUNNING_ITEM_USE_TASK (Ped, BOOL) -> BOOL
 
-Options g_options;
+Options g_options;      // the tick's own copy, taken at the start of each sample
+Options g_options_next; // what configure() last set, from any thread
+SRWLOCK g_options_lock = SRWLOCK_INIT;
 SRWLOCK g_lock = SRWLOCK_INIT;
 Snapshot g_latest;
 Snapshot g_logged; // what debug logging last wrote
@@ -406,7 +408,12 @@ void log_changes(const Snapshot& s)
 
 } // namespace
 
-void configure(const Options& options) { g_options = options; }
+void configure(const Options& options)
+{
+    AcquireSRWLockExclusive(&g_options_lock);
+    g_options_next = options;
+    ReleaseSRWLockExclusive(&g_options_lock);
+}
 
 // The console at home starts a game inside the game: the player becomes its own nameless character
 // (character hash 0) in a world with its own clock, weather and money. While it runs, the presence keeps
@@ -442,6 +449,9 @@ void hold_story_world(Snapshot& s)
 
 void sample()
 {
+    AcquireSRWLockShared(&g_options_lock);
+    g_options = g_options_next; // the settings may have changed in the menu
+    ReleaseSRWLockShared(&g_options_lock);
     Snapshot s;
     s.taken = GetTickCount64();
     count_frames(s.taken);

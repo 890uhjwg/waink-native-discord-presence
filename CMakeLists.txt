@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(waink_native_discord_presence VERSION 0.2.1 LANGUAGES CXX)
+project(waink_native_discord_presence VERSION 0.3.0 LANGUAGES CXX)
 
 # One DLL with nothing beside it: the C runtime is linked in.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -21,12 +21,12 @@ add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECUR
 # What needs no game: tested on its own.
 add_library(nrp_core STATIC
     src/config.cpp src/discord_ipc.cpp src/hook.cpp src/log.cpp src/missions.cpp
-    src/pe_scan.cpp src/places.cpp src/presence.cpp src/runners.cpp src/catalogue.cpp src/shorten.cpp src/vehicles.cpp src/weather_table.cpp)
+    src/pe_scan.cpp src/ini_edit.cpp src/places.cpp src/presence.cpp src/runners.cpp src/catalogue.cpp src/shorten.cpp src/vehicles.cpp src/weather_table.cpp)
 target_include_directories(nrp_core PUBLIC src)
 
 add_library(waink-native-discord-presence SHARED
-    src/main.cpp src/engine.cpp src/game.cpp src/natives.cpp src/system.cpp src/tick.cpp src/weather.cpp)
-target_link_libraries(waink-native-discord-presence PRIVATE nrp_core psapi version)
+    src/main.cpp src/engine.cpp src/game.cpp src/menu.cpp src/natives.cpp src/system.cpp src/tick.cpp src/weather.cpp)
+target_link_libraries(waink-native-discord-presence PRIVATE nrp_core psapi version user32 gdi32)
 set_target_properties(waink-native-discord-presence PROPERTIES PREFIX "" OUTPUT_NAME "waink-native-discord-presence")
 # The sample settings beside the DLL, ready to copy together.
 add_custom_command(TARGET waink-native-discord-presence POST_BUILD
@@ -56,3 +56,7 @@ target_link_libraries(presence_demo PRIVATE nrp_core)
 # Read-only look at a running game: the title's image, its natives, the pause flag and the player.
 add_executable(inspect_game tools/inspect_game.cpp)
 target_link_libraries(inspect_game PRIVATE nrp_core psapi)
+
+# The in-game menu's panel drawn into an image, to see its layout without the game.
+add_executable(menu_preview tools/menu_preview.cpp)
+target_link_libraries(menu_preview PRIVATE nrp_core user32 gdi32)

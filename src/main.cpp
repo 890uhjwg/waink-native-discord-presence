@@ -17,6 +17,7 @@
 #include "engine.hpp"
 #include "game.hpp"
 #include "log.hpp"
+#include "menu.hpp"
 #include "natives.hpp"
 #include "places.hpp"
 #include "vehicles.hpp"
@@ -51,6 +52,12 @@ std::int64_t process_started()
     return static_cast<std::int64_t>((t.QuadPart - 116444736000000000ULL) / 10000000ULL);
 }
 
+// What the game's tick reads, from the settings.
+void configure_game()
+{
+    nrp::game::configure({g_config.money, g_config.mission, g_config.progress, g_config.song || g_config.catalogue, g_config.debug});
+}
+
 DWORD WINAPI presence_thread(void*)
 {
     nrp::System system = nrp::system::detect(g_config);
@@ -64,15 +71,27 @@ DWORD WINAPI presence_thread(void*)
     const nrp::places::District* logged_place = nullptr;
     std::uint64_t logged_vehicle = 0;
     nrp::catalogue::File catalogue;
-    if (g_config.catalogue) {
+    bool catalogue_open = false;
+    auto open_catalogue = [&] {
+        if (!g_config.catalogue || catalogue_open)
+            return;
         catalogue.open(beside(L"waink-native-discord-presence-catalogue.tsv"));
+        catalogue_open = true;
         NRP_LOG("catalogue: waink-native-discord-presence-catalogue.tsv holds %zu stations, songs and episodes", catalogue.size());
-    }
+    };
+    open_catalogue();
     ULONGLONG last_send = 0, next_connect = 0, next_refresh = 0;
     int failures = 0;
     std::string last_problem;
     for (;;) {
         const ULONGLONG now = GetTickCount64();
+        if (nrp::menu::changed()) { // the in-game menu wrote the settings file: use it from now on
+            g_config = nrp::Config::from(nrp::Ini::load(beside(L"waink-native-discord-presence.ini")));
+            configure_game();
+            open_catalogue();
+            nrp::system::refresh(system, g_config);
+            NRP_LOG("settings: changed in the menu, now in use");
+        }
         if (now >= next_refresh) {
             nrp::system::refresh(system, g_config);
             next_refresh = now + 5000;
@@ -136,6 +155,7 @@ DWORD WINAPI presence_thread(void*)
         }
         const nrp::Activity activity = nrp::presence::build(in, g_config);
         const nrp::Activity coarse = nrp::presence::build(in, g_config, true);
+        nrp::menu::preview(activity.details, activity.state, activity.large_text);
 
         std::string why;
         if (!ipc.connected() && now >= next_connect) {
@@ -177,7 +197,7 @@ DWORD WINAPI presence_thread(void*)
                 NRP_LOG("discord: %s", why.c_str());
             }
         }
-        Sleep(1000);
+        nrp::menu::wait(1000); // a second, or less when the menu changes a setting
     }
 }
 
@@ -190,6 +210,7 @@ DWORD WINAPI start(void*)
         g_config.debug ? "; debug on" : "");
     if (HANDLE thread = CreateThread(nullptr, 0, &presence_thread, nullptr, 0, nullptr))
         CloseHandle(thread);
+    nrp::menu::start(g_self, beside(L"waink-native-discord-presence.ini"), g_config.menu_key);
 
     // The runner loads mods before it maps the title: wait for the title, then for its code.
     bool scanned = false;
@@ -206,10 +227,11 @@ DWORD WINAPI start(void*)
         NRP_LOG("no title with script natives was mapped in ten minutes: the presence stays at \"In menus\"");
         return 0;
     }
-    if (g_config.money || g_config.mission || g_config.progress || g_config.song || g_config.catalogue || g_config.debug)
-        nrp::engine::init();
+    // Always, so the menu can turn the experimental parts on during play: it only checks the engine
+    // functions' bytes, and they stay off on any build but 1.0.2.1.
+    nrp::engine::init();
     nrp::weather::init();
-    nrp::game::configure({g_config.money, g_config.mission, g_config.progress, g_config.song || g_config.catalogue, g_config.debug});
+    configure_game();
     const int hooked = nrp::tick::install(g_config.tick_natives, &nrp::game::sample, 250);
     NRP_LOG(hooked ? "tick: %d natives detoured, waiting for a game script to call one" : "tick: no native could be detoured (%d): no game state",
         hooked);
