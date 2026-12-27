@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "engine.hpp"
+#include "held.hpp"
 #include "log.hpp"
 #include "natives.hpp"
 
@@ -89,9 +90,11 @@ constexpr std::uint64_t kItemInteractionState = 0x390A1492955C235D;  // TASK::GE
 constexpr std::uint64_t kInItemInteraction = 0xDEE7A3A2EA5A5AD9;     // ENTITY::_IS_ENTITY_IN_ITEM_INTERACTION (Entity) -> BOOL
 constexpr std::uint64_t kHasCarriedEntity = 0x80307B0A1C8EFD21;      // PED::_GET_PED_HAS_ANY_CARRIED_ENTITY (Ped, BOOL) -> BOOL
 constexpr std::uint64_t kIsTaskActive = 0x3855BEAA4F89FCCE;          // TASK::GET_IS_TASK_ACTIVE (Ped, int) -> BOOL; any int is safe
-// The task type running all through the kettlebell, the bench press and deadlifts, and in nothing
-// else the game showed (walking, standing, climbing, going to bed, getting up): "46 141 163 267".
+// The task type running all through the kettlebell, the bench press and deadlifts ("46 141 163 267",
+// half a minute and more without a break). It also runs for a second or two in other animations
+// (out and about, as when picking something up), so only a run of 5 seconds counts as working out.
 constexpr int kWorkoutTask = 141;
+constexpr std::uint64_t kWorkoutHeldMs = 5000;
 constexpr std::uint64_t kStandaloneInteraction = 0x5C2CB31B3FF34ADB; // PLAYER::_GET_STANDALONE_INTERACTION_ENTITY () -> Entity
 constexpr std::uint64_t kPlayerControlOn = 0xBF3072E0CFFAE89E;       // PLAYER::IS_PLAYER_CONTROL_ON (Player) -> BOOL
 constexpr std::uint64_t kActivePromptText = 0x3F87DCBC45A6BB22;      // HUD::_UI_PROMPT_GET_ACTIVE_PROMPT_TEXT () -> const char*
@@ -282,7 +285,8 @@ void read_on_foot(Snapshot& s, const std::uint64_t me[2], int player)
     s.in_scenario = any_scenario.handle(me).i32(0).run(kUsingAnyScenario) && any_scenario.b();
     natives::Call lying, workout;
     s.lying = lying.handle(me).run(kLyingDown) && lying.b();
-    s.working_out = workout.handle(me).i32(kWorkoutTask).run(kIsTaskActive) && workout.b();
+    static HeldFor workout_held{kWorkoutHeldMs};
+    s.working_out = workout_held.update(workout.handle(me).i32(kWorkoutTask).run(kIsTaskActive) && workout.b(), GetTickCount64());
     if (g_options.debug) {
         // The model of the entity a native returns for the player, or 0 for none.
         const auto model_of = [&](std::uint64_t native) -> std::uint64_t {

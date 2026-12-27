@@ -11,6 +11,7 @@
 #include "catalogue.hpp"
 #include "config.hpp"
 #include "discord_ipc.hpp"
+#include "held.hpp"
 #include "hook.hpp"
 #include "joaat.hpp"
 #include "missions.hpp"
@@ -1026,6 +1027,45 @@ void presets()
     CHECK_EQ(nrp::presence::build(in, Config::from(Ini::parse("[display]\nshow_graphics = 0\n"))).large_text, "larp-more-better 0.8.1");
 }
 
+// Working out: task 141 counts only once it has run for 5 seconds without a break.
+void held_for()
+{
+    nrp::HeldFor held{5000};
+    bool early = false;                 // read every second: not yet
+    for (std::uint64_t t = 1000; t <= 5000; t += 1000)
+        early |= held.update(true, t);
+    CHECK(!early);
+    CHECK(!held.update(true, 5999));
+    CHECK(held.update(true, 6000));     // 5 seconds on
+    bool through = true;                // and on through the workout, read every second
+    for (std::uint64_t t = 7000; t <= 30000; t += 1000)
+        through &= held.update(true, t);
+    CHECK(through);
+    CHECK(!held.update(false, 30250));  // stopped
+    // Out and about: a second or two on, then off, again and again, never counts.
+    nrp::HeldFor bursts{5000};
+    bool ever = false;
+    for (std::uint64_t t = 1000; t < 60000; t += 3500) {
+        ever |= bursts.update(true, t);
+        ever |= bursts.update(true, t + 1000);
+        ever |= bursts.update(true, t + 2000);
+        ever |= bursts.update(false, t + 2500);
+    }
+    CHECK(!ever);
+    // Not read for a while (in a car): the count starts again rather than carrying on.
+    nrp::HeldFor gap{5000};
+    gap.update(true, 1000);
+    gap.update(true, 2000);
+    CHECK(!gap.update(true, 9000));
+    CHECK(!gap.update(true, 13000)); // 4 s since starting again, the 4 s gap reads as a break too
+    CHECK(!gap.update(true, 14000));
+    CHECK(!gap.update(true, 15000));
+    CHECK(!gap.update(true, 16000));
+    CHECK(!gap.update(true, 17000));
+    CHECK(!gap.update(true, 17999));
+    CHECK(gap.update(true, 18000));
+}
+
 int main()
 {
     templates();
@@ -1045,6 +1085,7 @@ int main()
     short_songs();
     on_foot();
     presets();
+    held_for();
     std::printf("%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

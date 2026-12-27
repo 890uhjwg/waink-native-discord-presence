@@ -82,7 +82,7 @@ struct Snapshot {
     std::uint32_t scenario = 0;  // TASK::_GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING: a chair, a sofa
     bool in_scenario = false;    // PED::IS_PED_USING_ANY_SCENARIO, logged only for now
     bool lying = false;          // PED::_IS_PED_LYING_DOWN: going to sleep in bed, as the game showed it
-    bool working_out = false;    // the workout task is running: kettlebell, bench press, deadlifts
+    bool working_out = false;    // the workout task has run for 5 seconds: kettlebell, bench press, deadlifts
     std::uint64_t using_model = 0; // the model of what the player is using (_GET_PED_INTERACTION_ENTITY), logged only
     // Logged only (debug), to find what the game shows while working out:
     std::uint64_t right_hand = 0, left_hand = 0, attached_to = 0; // models of what is in each hand, and what the player is attached to
