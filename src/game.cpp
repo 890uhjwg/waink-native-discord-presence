@@ -80,6 +80,20 @@ constexpr std::uint64_t kSprinting = 0xD3F03E97A81BA832;             // TASK::IS
 // Read for the log (debug = 1) only, to learn what exercise and other pastimes look like:
 constexpr std::uint64_t kScenarioType = 0xAA78625DD2FA8E44;          // TASK::_GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING (Ped) -> Hash
 constexpr std::uint64_t kUsingAnyScenario = 0x7F07AEBCA854B5CF;      // PED::IS_PED_USING_ANY_SCENARIO (Ped, BOOL) -> BOOL
+constexpr std::uint64_t kLyingDown = 0xDD4463DDB0170BA1;             // PED::_IS_PED_LYING_DOWN (Ped) -> BOOL
+constexpr std::uint64_t kInteractionEntity = 0x277BE279758C4C86;     // PED::_GET_PED_INTERACTION_ENTITY (Ped) -> Entity
+constexpr std::uint64_t kRightHand = 0x562E4C2A72A20A2F;             // ENTITY::_GET_ENTITY_ATTACHED_TO_PED_RIGHT_HAND (Ped) -> Entity
+constexpr std::uint64_t kLeftHand = 0xECDA45FE2912BC38;              // ENTITY::_GET_ENTITY_ATTACHED_TO_PED_LEFT_HAND (Ped) -> Entity
+constexpr std::uint64_t kAttachedTo = 0x75A99B7EA928EC77;            // ENTITY::GET_ENTITY_ATTACHED_TO (Entity) -> Entity
+constexpr std::uint64_t kItemInteractionState = 0x390A1492955C235D;  // TASK::GET_ITEM_INTERACTION_STATE (Ped) -> int
+constexpr std::uint64_t kInItemInteraction = 0xDEE7A3A2EA5A5AD9;     // ENTITY::_IS_ENTITY_IN_ITEM_INTERACTION (Entity) -> BOOL
+constexpr std::uint64_t kHasCarriedEntity = 0x80307B0A1C8EFD21;      // PED::_GET_PED_HAS_ANY_CARRIED_ENTITY (Ped, BOOL) -> BOOL
+constexpr std::uint64_t kIsTaskActive = 0x3855BEAA4F89FCCE;          // TASK::GET_IS_TASK_ACTIVE (Ped, int) -> BOOL; any int is safe
+// The task type running all through the kettlebell, the bench press and deadlifts, and in nothing
+// else the game showed (walking, standing, climbing, going to bed, getting up): "46 141 163 267".
+constexpr int kWorkoutTask = 141;
+constexpr std::uint64_t kStandaloneInteraction = 0x5C2CB31B3FF34ADB; // PLAYER::_GET_STANDALONE_INTERACTION_ENTITY () -> Entity
+constexpr std::uint64_t kPlayerControlOn = 0xBF3072E0CFFAE89E;       // PLAYER::IS_PLAYER_CONTROL_ON (Player) -> BOOL
 constexpr std::uint64_t kActivePromptText = 0x3F87DCBC45A6BB22;      // HUD::_UI_PROMPT_GET_ACTIVE_PROMPT_TEXT () -> const char*
 constexpr std::uint64_t kScheduleActivity = 0xCBF4A825090C5505;      // PED::_GET_SCHEDULE_ACTIVITY_OF_PED (Ped) -> Hash
 constexpr std::uint64_t kSportsPed = 0x9F0E5AAAC37EC2B4;             // PED::_IS_SPORTS_PED_ACTIVE (Ped, BOOL, BOOL) -> BOOL
@@ -266,6 +280,49 @@ void read_on_foot(Snapshot& s, const std::uint64_t me[2], int player)
     if (scenario.handle(me).run(kScenarioType))
         s.scenario = scenario.u();
     s.in_scenario = any_scenario.handle(me).i32(0).run(kUsingAnyScenario) && any_scenario.b();
+    natives::Call lying, workout;
+    s.lying = lying.handle(me).run(kLyingDown) && lying.b();
+    s.working_out = workout.handle(me).i32(kWorkoutTask).run(kIsTaskActive) && workout.b();
+    if (g_options.debug) {
+        // The model of the entity a native returns for the player, or 0 for none.
+        const auto model_of = [&](std::uint64_t native) -> std::uint64_t {
+            natives::Call thing, model;
+            if (!thing.handle(me).run(native) || !(thing.ret[0] | thing.ret[1]))
+                return 0;
+            const std::uint64_t entity[2] = {thing.ret[0], thing.ret[1]};
+            return model.handle(entity).run(kEntityModel) ? model.ret[0] : 0;
+        };
+        s.using_model = model_of(kInteractionEntity);
+        s.right_hand = model_of(kRightHand);
+        s.left_hand = model_of(kLeftHand);
+        s.attached_to = model_of(kAttachedTo);
+        natives::Call state, in_item, carrying;
+        if (state.handle(me).run(kItemInteractionState))
+            s.item_state = state.i();
+        s.in_item_interaction = in_item.handle(me).run(kInItemInteraction) && in_item.b();
+        s.carrying = carrying.handle(me).i32(0).run(kHasCarriedEntity) && carrying.b();
+        natives::Call standalone, standalone_model, control;
+        if (standalone.run(kStandaloneInteraction) && (standalone.ret[0] | standalone.ret[1])) {
+            const std::uint64_t entity[2] = {standalone.ret[0], standalone.ret[1]};
+            if (standalone_model.handle(entity).run(kEntityModel))
+                s.standalone = standalone_model.ret[0];
+        }
+        s.control = !control.i32(player).run(kPlayerControlOn) || control.b();
+        // Every task type the player is running, once a second: 1024 cheap calls.
+        static std::uint64_t tasks_read = 0;
+        static std::string tasks;
+        const std::uint64_t now = GetTickCount64();
+        if (now - tasks_read >= 1000) {
+            tasks_read = now;
+            tasks.clear();
+            for (int type = 0; type < 1024; ++type) {
+                natives::Call active;
+                if (active.handle(me).i32(type).run(kIsTaskActive) && active.b())
+                    tasks += (tasks.empty() ? "" : " ") + std::to_string(type);
+            }
+        }
+        s.tasks = tasks;
+    }
     natives::Call prompt;
     if (prompt.run(kActivePromptText) && user_address(prompt.ret[0]))
         s.prompt = prompt_text(prompt.ret[0]);
@@ -320,6 +377,17 @@ void log_changes(const Snapshot& s)
     if (s.gaming != was.gaming)
         NRP_LOG("debug: %s the console%s%s", s.gaming ? "playing" : "done playing", s.console_game.empty() ? "" : ": ",
             s.console_game.c_str());
+    if (s.lying != was.lying || s.using_model != was.using_model)
+        NRP_LOG("debug: lying down %d, using a model 0x%016llX", s.lying, static_cast<unsigned long long>(s.using_model));
+    if (s.right_hand != was.right_hand || s.left_hand != was.left_hand || s.attached_to != was.attached_to ||
+        s.item_state != was.item_state || s.in_item_interaction != was.in_item_interaction || s.carrying != was.carrying)
+        NRP_LOG("debug: holding: right hand 0x%016llX, left hand 0x%016llX, attached to 0x%016llX, item state %d, in an item interaction %d, carrying %d",
+                static_cast<unsigned long long>(s.right_hand), static_cast<unsigned long long>(s.left_hand),
+                static_cast<unsigned long long>(s.attached_to), s.item_state, s.in_item_interaction, s.carrying);
+    if (s.standalone != was.standalone || s.control != was.control)
+        NRP_LOG("debug: standalone interaction with a model 0x%016llX, player control %d", static_cast<unsigned long long>(s.standalone), s.control);
+    if (s.tasks != was.tasks)
+        NRP_LOG("debug: tasks: %s", s.tasks.c_str());
     if (s.prompt != was.prompt)
         NRP_LOG("debug: prompt \"%s\"", s.prompt.c_str());
     if (s.scenario != was.scenario || s.in_scenario != was.in_scenario || s.schedule != was.schedule || s.sports != was.sports || s.item_use != was.item_use ||

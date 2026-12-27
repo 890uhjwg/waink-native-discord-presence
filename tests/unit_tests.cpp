@@ -864,6 +864,11 @@ void on_foot()
         {[](nrp::Snapshot& s) { s.climbing = true; s.running = true; }, "Climbing"},
         {[](nrp::Snapshot& s) { s.jumping = true; }, "On foot"}, // too short to show
         {[](nrp::Snapshot& s) { s.scenario = 0x892A5018; }, "Sitting"}, // a chair, as the game showed it
+        {[](nrp::Snapshot& s) { s.lying = true; }, "Sleeping"}, // going to sleep in bed, as the game showed it
+        {[](nrp::Snapshot& s) { s.working_out = true; }, "Working out"},
+        {[](nrp::Snapshot& s) { s.working_out = true; s.scenario = 0x892A5018; }, "Working out"}, // on a bench, not a chair
+        {[](nrp::Snapshot& s) { s.scenario = 0x978F91CC; s.in_scenario = true; }, "Sleeping"}, // in bed, as the game showed it
+        {[](nrp::Snapshot& s) { s.scenario = 0x978F91CC; s.prompt = "TV (Weazel)"; }, "Watching Weazel"}, // TV in bed
         {[](nrp::Snapshot& s) { s.prompt = "TV (Megamundo)"; s.scenario = 0x40AE8C07; }, "Watching Megamundo"},
         {[](nrp::Snapshot& s) { s.prompt = "Volume (Medium)"; }, "On foot"}, // another prompt
         {[](nrp::Snapshot& s) { s.prompt = "TV ()"; }, "On foot"},

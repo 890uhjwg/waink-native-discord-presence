@@ -94,5 +94,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME (Get-ChildItem dist -File).FullName --repo $env:GITHUB_REPOSITORY `
-            --title $env:GITHUB_REF_NAME --notes-file dist/BUILD-INFO.txt --verify-tag
+          $files = (Get-ChildItem dist -File).FullName
+          gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # The release was made by hand on GitHub first: add the files to it.
+            gh release upload $env:GITHUB_REF_NAME $files --repo $env:GITHUB_REPOSITORY --clobber
+          } else {
+            gh release create $env:GITHUB_REF_NAME $files --repo $env:GITHUB_REPOSITORY `
+              --title $env:GITHUB_REF_NAME --notes-file dist/BUILD-INFO.txt --verify-tag
+          }

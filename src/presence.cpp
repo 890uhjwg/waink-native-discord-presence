@@ -135,6 +135,12 @@ bool is_seat(std::uint32_t scenario)
     return scenario == 0x892A5018 || scenario == 0x40AE8C07;
 }
 
+// The scenario the game puts the player in, asleep in bed (as it showed on waking up at home).
+bool is_bed(std::uint32_t scenario)
+{
+    return scenario == 0x978F91CC;
+}
+
 // At a TV the game's prompt reads "TV (Megamundo)": the channel is what is in the brackets.
 std::string tv_channel(const std::string& prompt)
 {
@@ -178,12 +184,16 @@ std::string activity_key(const Inputs& in)
             return "fishing";
         if (s.binoculars)
             return "binoculars";
+        if (s.working_out)
+            return "working_out";
         if (s.weapon)
             return "armed";
         if (s.on_phone)
             return "phone";
         if (!tv_channel(s.prompt).empty())
             return "tv";
+        if (s.lying || is_bed(s.scenario))
+            return "sleeping";
         if (is_seat(s.scenario))
             return "sitting";
         if (s.sprinting)
@@ -384,7 +394,7 @@ Activity build(const Inputs& in, const Config& config, bool coarse)
             v["location"] = fill(config.location_format, {{"location", d->shown}, {"area", v["area"]}, {"region", d->region}});
         }
     }
-    if (live && (key == "sitting" || key == "on_foot" || key == "running" || key == "sprinting"))
+    if (live && (key == "sitting" || key == "on_foot" || key == "sleeping" || key == "running" || key == "sprinting"))
         if (const auto it = config.scenarios.find(s.scenario); s.scenario && it != config.scenarios.end() && !it->second.empty())
             v["activity"] = it->second; // [scenarios]: the user's own name for this one
     if (live && key == "gaming" && !s.console_game.empty()) {

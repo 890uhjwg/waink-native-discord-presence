@@ -60,7 +60,7 @@ struct Config {
         {"menus", "In menus"}, {"loading", "Loading"}, {"paused", "Paused"},
         {"wasted", "Wasted"},  {"on_foot", "On foot"}, {"driving", "Driving"}, {"flying", "Flying"}, {"idling", "Idling"},
         {"boating", "Boating"}, {"riding", "Riding"}, {"cycling", "Cycling"}, {"on_train", "On a train"},
-        {"sitting", "Sitting"}, {"tv", "Watching TV"}, {"gaming", "Playing video games"}, {"swimming", "Swimming"}, {"climbing", "Climbing"}, {"running", "Running"}, {"sprinting", "Sprinting"}, {"diving", "Diving"}, {"skydiving", "Skydiving"},
+        {"sitting", "Sitting"}, {"sleeping", "Sleeping"}, {"working_out", "Working out"}, {"tv", "Watching TV"}, {"gaming", "Playing video games"}, {"swimming", "Swimming"}, {"climbing", "Climbing"}, {"running", "Running"}, {"sprinting", "Sprinting"}, {"diving", "Diving"}, {"skydiving", "Skydiving"},
         {"parachuting", "Parachuting"}, {"camera", "Taking photos"}, {"phone", "On the phone"}, {"fishing", "Fishing"},
         {"binoculars", "Using binoculars"}, {"flashlight", "Using a flashlight"}, {"armed", "Armed"},
         {"brandishing", "Brandishing"},

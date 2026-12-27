@@ -81,6 +81,17 @@ struct Snapshot {
     // Logged with debug = 1 only, to learn what exercise and other pastimes look like.
     std::uint32_t scenario = 0;  // TASK::_GET_SCENARIO_TYPE_OF_POINT_PED_IS_USING: a chair, a sofa
     bool in_scenario = false;    // PED::IS_PED_USING_ANY_SCENARIO, logged only for now
+    bool lying = false;          // PED::_IS_PED_LYING_DOWN: going to sleep in bed, as the game showed it
+    bool working_out = false;    // the workout task is running: kettlebell, bench press, deadlifts
+    std::uint64_t using_model = 0; // the model of what the player is using (_GET_PED_INTERACTION_ENTITY), logged only
+    // Logged only (debug), to find what the game shows while working out:
+    std::uint64_t right_hand = 0, left_hand = 0, attached_to = 0; // models of what is in each hand, and what the player is attached to
+    std::int32_t item_state = 0;      // TASK::GET_ITEM_INTERACTION_STATE
+    bool in_item_interaction = false; // ENTITY::_IS_ENTITY_IN_ITEM_INTERACTION
+    bool carrying = false;            // PED::_GET_PED_HAS_ANY_CARRIED_ENTITY
+    std::string tasks;                // the task types TASK::GET_IS_TASK_ACTIVE finds running, as "2 35 135"
+    std::uint64_t standalone = 0;     // the model of PLAYER::_GET_STANDALONE_INTERACTION_ENTITY
+    bool control = true;              // PLAYER::IS_PLAYER_CONTROL_ON
     std::string prompt;          // HUD::_UI_PROMPT_GET_ACTIVE_PROMPT_TEXT: "TV (Megamundo)" at a TV
     std::uint32_t schedule = 0;
     bool sports = false, item_use = false;
