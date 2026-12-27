@@ -31,7 +31,7 @@ struct Config {
     std::string client_id = "1445160676522856458"; // Discord's own "Grand Theft Auto VI"
     std::string details = "{character} \xC2\xB7 {activity} \xC2\xB7 {location} \xC2\xB7 {radio}";
     std::string state = "{wanted} \xC2\xB7 {progress} \xC2\xB7 {mission} \xC2\xB7 {time_icon} {time} \xC2\xB7 {weather_icon} {weather} {temperature} \xC2\xB7 {money}";
-    std::string large_image = "cover"; // cover, logo, a URL, or empty for Discord's default
+    std::string large_image; // empty for Discord's own picture; cover, logo or a URL. Hover text needs one of those
     std::string large_text = "{runner} · {resolution} · {preset} · {upscaler} · {framegen} · {fps}";
     std::string small_image;
     std::string small_text;

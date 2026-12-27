@@ -34,8 +34,8 @@ const char* const kSwitch[] = {"0", "1"};
 const wchar_t* const kSwitchNames[] = {L"Off", L"On"};
 const char* const kPresets[] = {"simple", "standard", "detailed", "full", "xbox"};
 const wchar_t* const kPresetNames[] = {L"Simple", L"Standard", L"Detailed", L"Full", L"Xbox"};
-const char* const kCovers[] = {"cover", "logo", ""};
-const wchar_t* const kCoverNames[] = {L"Box art", L"Icon", L"Discord's default"};
+const char* const kCovers[] = {"", "cover", "logo"};
+const wchar_t* const kCoverNames[] = {L"Discord's default", L"Box art", L"Icon"};
 const char* const kClock[] = {"auto", "12h", "24h"};
 const wchar_t* const kClockNames[] = {L"As the game", L"12-hour", L"24-hour"};
 const char* const kSpeed[] = {"auto", "mph", "kmh"};
@@ -78,9 +78,9 @@ const Row kRows[] = {
      "discord", "preset", CHOICE(kPresets, kPresetNames), [](const Config& c) { return index_of(c.layout, kPresets, 5); }},
     {0, L"Time played", L"How long the game has been running, under the two lines.", "discord", "elapsed", CHOICE(kSwitch, kSwitchNames),
      [](const Config& c) { return c.elapsed ? 1 : 0; }},
-    {0, L"Picture", L"The game's box art, its icon, or the picture Discord shows by itself.", "discord", "large_image", CHOICE(kCovers, kCoverNames),
+    {0, L"Picture", L"The picture Discord shows by itself, the game's box art or its icon. The hover text shows only over box art or the icon.", "discord", "large_image", CHOICE(kCovers, kCoverNames),
      [](const Config& c) { return index_of(c.large_image, kCovers, 3); }},
-    {0, L"Runner on hover", L"The runner and its version, shown on hovering over the picture.", "display", "show_runner", CHOICE(kSwitch, kSwitchNames),
+    {0, L"Runner on hover", L"The runner and its version, shown on hovering over the picture (box art or the icon).", "display", "show_runner", CHOICE(kSwitch, kSwitchNames),
      [](const Config& c) { return c.show_runner ? 1 : 0; }},
     {0, L"Graphics on hover", L"Resolution, quality preset, upscaler, frame generation and fps, shown on hovering over the picture.", "display",
      "show_graphics", CHOICE(kSwitch, kSwitchNames), [](const Config& c) { return c.show_graphics ? 1 : 0; }},

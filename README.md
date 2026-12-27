@@ -23,7 +23,7 @@ Jason · Driving Vapid '70 Ganado at 54 mph · 📍 Downtown, Vice City · 📻 
 12:34 elapsed
 ```
 
-That is the `full` preset (see [Presets](#presets)); the default, `standard`, leaves out the song, completion, chapter and money. Hovering over the cover art shows the runner and graphics: `larp-more-better 0.8.1 · 3840×2160 · High End PC · DLSS RR Balanced · DLSS FG 2x · 60 fps`.
+That is the `full` preset (see [Presets](#presets)); the default, `standard`, leaves out the song, completion, chapter and money. With the picture set to the box art or the icon (`large_image = cover`; Discord's own picture, the default, has no hover text), hovering over it shows the runner and graphics: `larp-more-better 0.8.1 · 3840×2160 · High End PC · DLSS RR Balanced · DLSS FG 2x · 60 fps`.
 
 | | |
 |---|---|
@@ -70,7 +70,7 @@ Jason · Driving Vapid '70 Ganado at 54 mph · 📍 Downtown, Vice City · 📻 
 🚨 ★★☆☆☆☆ · 🕖 7:05 pm · ☀️ Clear 70°F
 ```
 
-Hover: `larp-more-better 0.8.1 · 3840×2160 · High End PC · DLSS RR Balanced · DLSS FG 2x · 60 fps`
+Hover (with a picture): `larp-more-better 0.8.1 · 3840×2160 · High End PC · DLSS RR Balanced · DLSS FG 2x · 60 fps`
 
 **`preset = detailed`**
 
@@ -79,7 +79,7 @@ Jason · Driving Vapid '70 Ganado at 54 mph · 📍 Downtown, Vice City · 📻 
 🚨 ★★☆☆☆☆ · 📖 17% · Chapter 1 · 🕖 7:05 pm · ☀️ Clear 70°F
 ```
 
-Hover: `larp-more-better 0.8.1 · 3840×2160 · High End PC · DLSS RR Balanced · DLSS FG 2x · 60 fps`
+Hover (with a picture): `larp-more-better 0.8.1 · 3840×2160 · High End PC · DLSS RR Balanced · DLSS FG 2x · 60 fps`
 
 **`preset = full`**
 
@@ -88,7 +88,7 @@ Jason · Driving Vapid '70 Ganado at 54 mph · 📍 Downtown, Vice City · 📻 
 🚨 ★★☆☆☆☆ · 📖 17% · Chapter 1 · 🕖 7:05 pm · ☀️ Clear 70°F · 💵 $0 · 🏦 $12,634 · 💰 $2,480
 ```
 
-Hover: `larp-more-better 0.8.1 · 3840×2160 · High End PC · DLSS RR Balanced · DLSS FG 2x · 60 fps`
+Hover (with a picture): `larp-more-better 0.8.1 · 3840×2160 · High End PC · DLSS RR Balanced · DLSS FG 2x · 60 fps`
 
 **`preset = xbox`**
 
@@ -96,7 +96,7 @@ Hover: `larp-more-better 0.8.1 · 3840×2160 · High End PC · DLSS RR Balanced 
 (no text: only the title, the art and the time played)
 ```
 
-`xbox` copies what Discord shows for a game played on Xbox: the title, the cover art and the time played. The "Playing on Xbox" heading above it is Discord's own, for accounts linked to Xbox, so it is not shown. Any line written in the settings goes over the preset, so `preset = simple` with a `state = ...` of your own keeps the rest of simple. `[display] show_runner = 0` and `show_graphics = 0` leave the runner or the graphics settings out of the hover text in any preset.
+`xbox` copies what Discord shows for a game played on Xbox: the title, the picture and the time played. The "Playing on Xbox" heading above it is Discord's own, for accounts linked to Xbox, so it is not shown. Any line written in the settings goes over the preset, so `preset = simple` with a `state = ...` of your own keeps the rest of simple. `[display] show_runner = 0` and `show_graphics = 0` leave the runner or the graphics settings out of the hover text in any preset.
 
 ## Examples
 
@@ -357,7 +357,7 @@ While the menu is open these keys do not reach the game.
 
 | Tab | Rows |
 | --- | --- |
-| Profile | Preset, Time played, Picture (box art, icon or Discord's default), Runner on hover, Graphics on hover |
+| Profile | Preset, Time played, Picture (Discord's default, box art or icon), Runner on hover, Graphics on hover |
 | Display | Clock (as the game, 12- or 24-hour), Speed (as the game, mph or km/h), Temperature (as the game, °F or °C), Short song names, Artist names |
 | Extras | Song on the radio, Completion, Chapter, Money (the experimental parts), Song list (the catalogue), Debug log |
 
@@ -374,8 +374,8 @@ Every setting is in [`config/waink-native-discord-presence.ini`](config/waink-na
 | `preset` | `standard` | `simple`, `standard`, `detailed`, `full` or `xbox` (see [Presets](#presets)); the settings below go over it |
 | `details` | `{character} · {activity} · {location} · {radio}` | the first line (simple: `{character} · {activity}`; xbox: none) |
 | `state` | `{wanted} · {progress} · {mission} · {time_icon} {time} · {weather_icon} {weather} {temperature} · {money}` | the second line (simple: `{location}`; xbox: none) |
-| `large_image` | `cover` | `cover` (the game's box art), `logo` (its icon), an `https://` URL, or empty for Discord's default |
-| `large_text` | `{runner} · {resolution} · {preset} · {upscaler} · {framegen} · {fps}` | shown on hovering over the art (simple and xbox: none) |
+| `large_image` | empty | empty for the picture Discord shows by itself; `cover` (the game's box art), `logo` (its icon) or an `https://` URL |
+| `large_text` | `{runner} · {resolution} · {preset} · {upscaler} · {framegen} · {fps}` | shown on hovering over the picture, so only with a `large_image` (simple and xbox: none) |
 | `small_image`, `small_text` | empty | a second, small picture in the corner of the art, and its hover text |
 | `elapsed` | `1` | show the time since the game started |
 | `client_id` | `1445160676522856458` | Discord's own *Grand Theft Auto VI* application |
@@ -569,6 +569,7 @@ ctest --test-dir build -C Release --output-on-failure
 Releases are built by GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) from the tagged commit, in the open; no one uploads a DLL by hand. Each release carries:
 
 - `SHA256SUMS`, the checksum of each file, and `BUILD-INFO.txt`, the commit, the workflow run and the compiler version it was built with;
+- notes with the install steps and the changes since the release before, one line per commit, written by [`tools/release_notes.ps1`](tools/release_notes.ps1);
 - a signed record of where the DLL came from (a build provenance attestation), which anyone can check against this repository:
 
   ```sh

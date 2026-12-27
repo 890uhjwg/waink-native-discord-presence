@@ -148,6 +148,8 @@ void activities()
 void build()
 {
     nrp::Config config;
+    CHECK(config.large_image.empty()); // Discord's own picture by default
+    config.large_image = "cover";      // the hover text needs a picture of the mod's
     nrp::Inputs in = live();
     in.snapshot.character = 0xD058819F;
     in.snapshot.in_vehicle = true;
@@ -1002,7 +1004,9 @@ void presets()
     const Config xbox = Config::from(Ini::parse("[discord]\npreset = xbox\n"));
     nrp::Activity a = nrp::presence::build(in, xbox);
     CHECK(a.details.empty() && a.state.empty() && a.large_text.empty() && xbox.elapsed && xbox.layout == "xbox");
-    CHECK_EQ(a.large_image, nrp::presence::image("cover")); // the cover art stays
+    CHECK(a.large_image.empty()); // Discord's own picture, the default
+    CHECK_EQ(nrp::presence::build(in, Config::from(Ini::parse("[discord]\npreset = xbox\nlarge_image = cover\n"))).large_image,
+             nrp::presence::image("cover")); // a chosen picture stays
     // simple: who, what and where.
     a = nrp::presence::build(in, Config::from(Ini::parse("[discord]\npreset = Simple\n")));
     CHECK_EQ(a.details, "Jason" + kDot + "On foot");
@@ -1022,11 +1026,13 @@ void presets()
     CHECK(mine.details.empty() && mine.state == "{location}" && mine.money);
     const Config unknown = Config::from(Ini::parse("[discord]\npreset = fancy\n"));
     CHECK(unknown.layout == "standard" && unknown.details == Config{}.details);
+    // The hover text needs a picture: Discord's own, the default, has none.
+    CHECK(nrp::presence::build(in, standard).large_text.empty());
     // show_runner and show_graphics leave those parts out of the hover text.
-    const std::string hover = nrp::presence::build(in, standard).large_text;
+    const std::string hover = nrp::presence::build(in, Config::from(Ini::parse("[discord]\nlarge_image = cover\n"))).large_text;
     CHECK(hover.find("larp-more-better 0.8.1") != std::string::npos && hover.find("3840x2160") != std::string::npos);
-    CHECK_EQ(nrp::presence::build(in, Config::from(Ini::parse("[display]\nshow_runner = 0\n"))).large_text, "3840x2160");
-    CHECK_EQ(nrp::presence::build(in, Config::from(Ini::parse("[display]\nshow_graphics = 0\n"))).large_text, "larp-more-better 0.8.1");
+    CHECK_EQ(nrp::presence::build(in, Config::from(Ini::parse("[discord]\nlarge_image = logo\n[display]\nshow_runner = 0\n"))).large_text, "3840x2160");
+    CHECK_EQ(nrp::presence::build(in, Config::from(Ini::parse("[discord]\nlarge_image = cover\n[display]\nshow_graphics = 0\n"))).large_text, "larp-more-better 0.8.1");
 }
 
 // Working out: task 141 counts only once it has run for 5 seconds without a break.
