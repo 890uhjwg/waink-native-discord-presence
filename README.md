@@ -535,6 +535,10 @@ To fit Discord's 128 bytes the song is shortened by rules, which work on every s
 
 `[experimental] catalogue = 1` keeps a list of what you have heard in `waink-native-discord-presence-catalogue.tsv` beside the DLL: each station once, and each song or podcast episode once, with when it was first met, the station, the title and artist as the game writes them, and the number of their text labels (`7031` for `7031S` and `7031A`) with the labels' hashes. The file is tab-separated, so a spreadsheet opens it, and it is kept across sessions: what it holds already is not written again.
 
+## Known issues
+
+- **Fixed in 0.4.0: stuck on "In menus" with the VISE mod loader** ([#1](https://github.com/890uhjwg/waink-native-discord-presence/issues/1)). [VISE](https://github.com/letilav0/VISE) runs the game's scripts from its own code, and up to 0.3.2 the mod did not recognise their calls as the game's, so Discord showed "In menus" the whole time. VISE also hooks functions the money, mission, completion, song and pause flag read, and the mod turned all of them off. From 0.4.0 it calls those functions through VISE's hooks, as the game does, and only a function another mod has actually rewritten turns off the one feature that needs it (the log says which).
+
 ## How it works
 
 The runner loads every DLL in its mods folder before the game starts. This one then:
