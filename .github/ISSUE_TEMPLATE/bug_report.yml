@@ -29,8 +29,8 @@ body:
     id: version
     attributes:
       label: Mod version
-      description: The first line of the log says it ("waink-native-discord-presence 0.4.0 loaded"), and so does the top of the Insert menu.
-      placeholder: 0.4.0
+      description: The first line of the log says it ("waink-native-discord-presence 0.4.1 loaded"), and so does the top of the Insert menu.
+      placeholder: 0.4.1
     validations:
       required: true
 
