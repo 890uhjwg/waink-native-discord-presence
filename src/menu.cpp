@@ -1,6 +1,7 @@
 // The in-game settings menu, after x3GPS's: a borderless, always-on-top panel laid over the game's
-// window that never takes the focus, and a keyboard hook that catches its keys. It is not drawn into
-// the game's frames, so a recording of the game alone does not show it.
+// window that never takes the focus. Its key is looked at, not hooked; only while it is open does a
+// keyboard hook keep its keys from the game. It is not drawn into the game's frames, so a recording
+// of the game alone does not show it.
 //
 // Its rows are the settings that are a choice or a switch; the lines' templates and the names stay
 // in the settings file. What a row shows is read back through Config::from, so it is what the mod
@@ -137,6 +138,14 @@ HWND g_panel = nullptr;
 bool g_open = false;
 int g_tab = 0, g_row = 0;
 unsigned g_key = VK_INSERT;
+// The keyboard is hooked only while the menu is open, to keep its keys from the game. While it is
+// closed the menu key is only looked at, a few times a frame, and goes on to the game like any key.
+// All four are the menu thread's: the hook runs on it too.
+HINSTANCE g_self = nullptr;
+HHOOK g_hook = nullptr;
+bool g_key_down = false; // the menu key, as last looked at while the menu was closed
+bool g_key_held = false; // the press that opened the menu has not been let go yet
+LRESULT CALLBACK keys(int code, WPARAM w, LPARAM l);
 std::wstring g_path;
 Config g_config; // as the settings file now has it, read on opening and after each change
 std::atomic<bool> g_changed{false};
@@ -259,11 +268,23 @@ void show(bool open)
 {
     g_open = open;
     if (open) {
+        if (!g_hook)
+            g_hook = SetWindowsHookExW(WH_KEYBOARD_LL, &keys, g_self, 0);
+        if (!g_hook) {
+            NRP_LOG("menu: no keyboard hook (%lu): the menu cannot open", GetLastError());
+            g_open = false;
+            return;
+        }
+        g_key_held = GetAsyncKeyState(static_cast<int>(g_key)) < 0; // read after hooking: the hook sees it let go
         reload();
         place();
         SetTimer(g_panel, 1, 250, nullptr);
         InvalidateRect(g_panel, nullptr, FALSE);
     } else {
+        if (g_hook) {
+            UnhookWindowsHookEx(g_hook);
+            g_hook = nullptr;
+        }
         KillTimer(g_panel, 1);
         ShowWindow(g_panel, SW_HIDE);
     }
@@ -541,6 +562,13 @@ LRESULT CALLBACK panel_proc(HWND window, UINT message, WPARAM w, LPARAM l)
         InvalidateRect(g_panel, nullptr, FALSE);
         return 0;
     }
+    if (message == WM_TIMER && w == 2) { // the menu key while the menu is closed: looked at, not taken from the game
+        const bool down = GetAsyncKeyState(static_cast<int>(g_key)) < 0;
+        if (down && !g_key_down && !g_open && game_in_front())
+            show(true);
+        g_key_down = down;
+        return 0;
+    }
     if (message == WM_TIMER) { // follow the game's window, show what Discord gets, and go when the game is not in front
         if (!game_in_front()) {
             show(false);
@@ -553,16 +581,23 @@ LRESULT CALLBACK panel_proc(HWND window, UINT message, WPARAM w, LPARAM l)
     return DefWindowProcW(window, message, w, l);
 }
 
-// Every key press of the system passes here; only those made in the game are looked at. The keys
-// the menu uses are kept from the game while it is open, so the arrows do not also steer. Windows
-// drops a hook that is slow to answer, so the work is posted to the menu's window, not done here.
+// Hooked only while the menu is open: every key press of the system then passes here, and only those
+// made in the game are looked at. The keys the menu uses are kept from the game, so the arrows do not
+// also steer. Windows drops a hook that is slow to answer, so the work is posted to the menu's window.
 LRESULT CALLBACK keys(int code, WPARAM w, LPARAM l)
 {
+    if (code != HC_ACTION)
+        return CallNextHookEx(nullptr, code, w, l);
     const auto& key = *reinterpret_cast<const KBDLLHOOKSTRUCT*>(l);
-    if (code != HC_ACTION || (w != WM_KEYDOWN && w != WM_SYSKEYDOWN) || !game_in_front())
+    if ((w == WM_KEYUP || w == WM_SYSKEYUP) && key.vkCode == g_key)
+        g_key_held = false;
+    if ((w != WM_KEYDOWN && w != WM_SYSKEYDOWN) || !game_in_front())
         return CallNextHookEx(nullptr, code, w, l);
     if (key.vkCode == g_key) {
-        g_open = !g_open;
+        if (g_key_held) // the press that opened the menu, repeating: it goes on to the game as it began
+            return CallNextHookEx(nullptr, code, w, l);
+        g_key_held = true;
+        g_open = false;
         PostMessageW(g_panel, WM_APP, 0, 0);
         return 1;
     }
@@ -604,18 +639,16 @@ DWORD WINAPI menu_thread(void* self)
         return 0;
     }
     SetLayeredWindowAttributes(g_panel, 0, 242, LWA_ALPHA);
-    const HHOOK hook = SetWindowsHookExW(WH_KEYBOARD_LL, &keys, static_cast<HINSTANCE>(self), 0);
-    if (!hook) {
-        NRP_LOG("menu: no keyboard hook (%lu): no menu", GetLastError());
-        return 0;
-    }
+    g_self = static_cast<HINSTANCE>(self);
+    SetTimer(g_panel, 2, 15, nullptr); // looks at the menu key; a key press lasts longer than this
     wchar_t name[32];
     key_name(g_key, name, static_cast<int>(std::size(name)));
     NRP_LOG("menu: %s in the game opens it", narrow(name).c_str());
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0)
         DispatchMessageW(&message);
-    UnhookWindowsHookEx(hook);
+    if (g_hook)
+        UnhookWindowsHookEx(g_hook);
     return 0;
 }
 

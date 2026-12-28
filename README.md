@@ -354,7 +354,7 @@ Press **Insert** in the game to open the menu. It changes the settings that are 
 | Left, Right, Enter | Change the row |
 | Backspace, Escape | Close |
 
-While the menu is open these keys do not reach the game.
+While the menu is open these keys do not reach the game. The mod hooks the keyboard only then, to keep them from it: while the menu is closed it only looks at the Insert key, a few times a frame, and the key reaches the game as usual.
 
 | Tab | Rows |
 | --- | --- |
