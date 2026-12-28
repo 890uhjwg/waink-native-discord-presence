@@ -22,4 +22,19 @@ std::size_t movable_length(const std::uint8_t* code, std::size_t minimum = 5);
 // free within reach.
 bool detour(void* target, void* hook, void** original);
 
+// Where the jump at `code` goes: jmp rel32, jmp [rip+rel32] (VISE's and this file's jmp [rip+0] with the
+// address after it), or mov rax, imm64 then jmp rax. 0 when `code` does not start with one, or a pointer it
+// goes through cannot be read.
+std::uintptr_t jump_target(const std::uint8_t* code);
+
+// Where execution goes from `code` through up to `hops` jumps (another mod's stub is a jump too): the
+// first address that is not a jump. `code` itself when it is not one.
+std::uintptr_t follow_jumps(std::uintptr_t code, int hops = 4);
+
+// Whether `live` is `original` with other mods' hooks written over it: every byte that differs lies in
+// a jump (as jump_target reads them) that starts on a changed byte, or on the first byte, which may be
+// the function's own jump retargeted, or in the NOP or INT3 padding a hook leaves after its jump; and at
+// least `same` bytes outside them are unchanged. False when nothing differs: that is no hook.
+bool only_hooks_differ(const std::uint8_t* live, const std::uint8_t* original, std::size_t n, std::size_t same);
+
 } // namespace nrp::hook

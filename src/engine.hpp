@@ -7,9 +7,10 @@
 
 namespace nrp::engine {
 
-// True when every function in the table has its 1.0.2.1 bytes in the running title.
+// Checks each feature's functions for their 1.0.2.1 bytes in the running title: a feature whose
+// functions differ (another build, or another mod's hook) is off, the others stay on. True when any is on.
 bool init();
-bool ready();
+bool ready(); // any feature on
 
 // The pause flag. Any thread: it is one byte.
 bool paused(bool& out);

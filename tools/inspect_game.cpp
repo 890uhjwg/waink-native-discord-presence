@@ -200,9 +200,11 @@ int main(int argc, char** argv)
     std::printf("\nengine table:\n");
     bool engine_ok = true;
     for (const auto& f : nrp::engine_table::kAll) {
-        const bool ok = nrp::engine_table::matches(image, f);
-        engine_ok &= ok;
-        std::printf("  %-26s +0x%08X %s\n", f.name, f.rva, ok ? "1.0.2.1 bytes" : "DIFFERENT");
+        const bool exact = nrp::engine_table::matches(image, f);
+        const bool hooked = !exact && nrp::engine_table::matches_hooked(image, f);
+        engine_ok &= exact || hooked;
+        std::printf("  %-26s +0x%08X %s\n", f.name, f.rva,
+            exact ? "1.0.2.1 bytes" : hooked ? "1.0.2.1 code with another mod's hook in it" : "DIFFERENT");
     }
 
     std::printf("\nwatching for %d s (pause the game, switch character, get a wanted level...):\n", watch);

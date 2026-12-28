@@ -69,6 +69,91 @@ std::size_t movable_length(const std::uint8_t* code, std::size_t minimum)
     return length <= 16 ? length : 0;
 }
 
+std::uintptr_t jump_target(const std::uint8_t* code)
+{
+    __try {
+        const auto at = reinterpret_cast<std::uintptr_t>(code);
+        std::int32_t rel;
+        if (code[0] == 0xE9) {
+            std::memcpy(&rel, code + 1, 4);
+            return at + 5 + static_cast<std::intptr_t>(rel);
+        }
+        if (code[0] == 0xFF && code[1] == 0x25) {
+            std::memcpy(&rel, code + 2, 4);
+            std::uint64_t to;
+            std::memcpy(&to, reinterpret_cast<const void*>(at + 6 + static_cast<std::intptr_t>(rel)), 8);
+            return static_cast<std::uintptr_t>(to);
+        }
+        if (code[0] == 0x48 && code[1] == 0xB8 && code[10] == 0xFF && code[11] == 0xE0) {
+            std::uint64_t to;
+            std::memcpy(&to, code + 2, 8);
+            return static_cast<std::uintptr_t>(to);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return 0;
+}
+
+std::uintptr_t follow_jumps(std::uintptr_t code, int hops)
+{
+    for (int i = 0; i < hops && code; ++i) {
+        const std::uintptr_t to = jump_target(reinterpret_cast<const std::uint8_t*>(code));
+        if (!to)
+            break;
+        code = to;
+    }
+    return code;
+}
+
+namespace {
+// The length of a jump another mod writes over code, at `p` with `left` bytes to read, or 0.
+std::size_t jump_length(const std::uint8_t* p, std::size_t left)
+{
+    if (left >= 1 && p[0] == 0xE9)
+        return 5;
+    if (left >= 6 && p[0] == 0xFF && p[1] == 0x25)
+        return p[2] == 0 && p[3] == 0 && p[4] == 0 && p[5] == 0 ? 14 : 6; // jmp [rip+0] carries its address
+    if (left >= 12 && p[0] == 0x48 && p[1] == 0xB8 && p[10] == 0xFF && p[11] == 0xE0)
+        return 12;
+    return 0;
+}
+} // namespace
+
+bool only_hooks_differ(const std::uint8_t* live, const std::uint8_t* original, std::size_t n, std::size_t same)
+{
+    if (n > 256)
+        return false;
+    bool hooked[256] = {};
+    bool any = false;
+    for (std::size_t i = 0; i < n;) {
+        if (live[i] == original[i] || hooked[i]) {
+            ++i;
+            continue;
+        }
+        // The jump this changed byte belongs to starts here or up to 13 bytes before.
+        std::size_t end = 0;
+        for (std::size_t q = i + 1; q-- > (i >= 13 ? i - 13 : 0);) {
+            const std::size_t length = jump_length(live + q, n - q);
+            if (length && q + length > i && (live[q] != original[q] || q == 0)) {
+                end = q + length < n ? q + length : n;
+                for (std::size_t j = q; j < end; ++j)
+                    hooked[j] = true;
+                break;
+            }
+        }
+        if (!end)
+            return false;
+        while (end < n && live[end] != original[end] && (live[end] == 0x90 || live[end] == 0xCC))
+            hooked[end++] = true;
+        any = true;
+        i = end;
+    }
+    std::size_t unchanged = 0;
+    for (std::size_t i = 0; i < n; ++i)
+        unchanged += !hooked[i] && live[i] == original[i];
+    return any && unchanged >= same;
+}
+
 bool detour(void* target, void* hook, void** original)
 {
     auto* at = static_cast<std::uint8_t*>(target);

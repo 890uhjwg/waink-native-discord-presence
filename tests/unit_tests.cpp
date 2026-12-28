@@ -12,6 +12,7 @@
 #include "catalogue.hpp"
 #include "config.hpp"
 #include "discord_ipc.hpp"
+#include "engine_table.hpp"
 #include "held.hpp"
 #include "hook.hpp"
 #include "ini_edit.hpp"
@@ -1185,6 +1186,124 @@ void log_scrub()
     }
 }
 
+void jumps()
+{
+    using nrp::hook::follow_jumps;
+    using nrp::hook::jump_target;
+    alignas(16) std::uint8_t code[64] = {};
+    const auto at = reinterpret_cast<std::uintptr_t>(code);
+    // VISE's: jmp [rip+0] with the address after it.
+    const std::uint64_t elsewhere = 0x7FFF42436FA0ULL;
+    code[0] = 0xFF;
+    code[1] = 0x25;
+    std::memcpy(code + 6, &elsewhere, 8);
+    CHECK(jump_target(code) == elsewhere);
+    // jmp [rip+rel32] through a pointer further on.
+    std::memset(code, 0, sizeof code);
+    code[0] = 0xFF;
+    code[1] = 0x25;
+    const std::int32_t to_pointer = 18; // the pointer at 6 + 18 = 24
+    std::memcpy(code + 2, &to_pointer, 4);
+    std::memcpy(code + 24, &elsewhere, 8);
+    CHECK(jump_target(code) == elsewhere);
+    // jmp rel32, forwards and backwards.
+    std::memset(code, 0, sizeof code);
+    code[0] = 0xE9;
+    const std::int32_t forwards = 0x20;
+    std::memcpy(code + 1, &forwards, 4);
+    CHECK(jump_target(code) == at + 5 + 0x20);
+    code[40] = 0xE9;
+    const std::int32_t backwards = -45;
+    std::memcpy(code + 41, &backwards, 4);
+    CHECK(jump_target(code + 40) == at);
+    // mov rax, imm64; jmp rax.
+    std::memset(code, 0, sizeof code);
+    code[0] = 0x48;
+    code[1] = 0xB8;
+    std::memcpy(code + 2, &elsewhere, 8);
+    code[10] = 0xFF;
+    code[11] = 0xE0;
+    CHECK(jump_target(code) == elsewhere);
+    // A function's own start is not a jump.
+    const std::uint8_t start[] = {0x41, 0x57, 0x41, 0x56, 0x48, 0x81, 0xEC, 0xD8, 0x04, 0x00, 0x00, 0x90};
+    CHECK(jump_target(start) == 0);
+    // Through a stub: jmp rel32 to a jmp [rip+0] to code that is not a jump.
+    std::memset(code, 0x90, sizeof code);
+    code[0] = 0xE9;
+    const std::int32_t to_stub = 27; // 5 + 27 = 32
+    std::memcpy(code + 1, &to_stub, 4);
+    code[32] = 0xFF;
+    code[33] = 0x25;
+    std::memset(code + 34, 0, 4);
+    const std::uint64_t end = at + 56;
+    std::memcpy(code + 38, &end, 8);
+    CHECK(follow_jumps(at) == at + 56);
+    CHECK(follow_jumps(at + 56) == at + 56);
+    CHECK(follow_jumps(at, 1) == at + 32);
+}
+
+void hooked_code()
+{
+    using nrp::hook::only_hooks_differ;
+    namespace et = nrp::engine_table;
+    // Every function's stored bytes are the ones its hash was made from.
+    for (const auto& f : et::kAll) {
+        const et::Original* o = nullptr;
+        for (const auto& candidate : et::kOriginal)
+            if (candidate.rva == f.rva)
+                o = &candidate;
+        CHECK(o != nullptr);
+        if (o) {
+            CHECK(o->size >= f.length && o->size >= 64);
+            CHECK(nrp::pe::fnv1a64(reinterpret_cast<const std::uint8_t*>(o->bytes), f.length) == f.head);
+        }
+    }
+    auto original_of = [](std::uint32_t rva) {
+        for (const auto& o : et::kOriginal)
+            if (o.rva == rva)
+                return std::vector<std::uint8_t>(o.bytes, o.bytes + o.size);
+        return std::vector<std::uint8_t>();
+    };
+    // find_text as VISE leaves it: jmp rel32 over two moves, 25 bytes in.
+    const std::vector<std::uint8_t> find_text = original_of(et::kFindText.rva);
+    CHECK(find_text.size() == 0x60);
+    std::vector<std::uint8_t> live = find_text;
+    const std::uint8_t vise[5] = {0xE9, 0x12, 0x7F, 0x85, 0xFC};
+    std::memcpy(live.data() + 25, vise, 5);
+    CHECK(only_hooks_differ(live.data(), find_text.data(), live.size(), 32));
+    // Nothing changed is not a hook.
+    CHECK(!only_hooks_differ(find_text.data(), find_text.data(), find_text.size(), 32));
+    // A changed byte that no jump covers: another build.
+    live = find_text;
+    live[40] ^= 0x01;
+    CHECK(!only_hooks_differ(live.data(), find_text.data(), live.size(), 32));
+    // A hook and another change.
+    std::memcpy(live.data() + 25, vise, 5);
+    CHECK(!only_hooks_differ(live.data(), find_text.data(), live.size(), 32));
+    // The script thread function as VISE leaves it: jmp [rip+0], its address, then NOPs over 19 bytes.
+    std::vector<std::uint8_t> run(et::kScriptThreadRunHead, et::kScriptThreadRunHead + 19);
+    run.insert(run.end(), et::kScriptThreadRunBody, et::kScriptThreadRunBody + 19);
+    run.insert(run.end(), find_text.begin(), find_text.begin() + 26); // more unchanged bytes to compare
+    std::vector<std::uint8_t> patched = run;
+    const std::uint8_t far_jump[19] = {0xFF, 0x25, 0, 0, 0, 0, 0xA0, 0x6F, 0x43, 0x42, 0xFF, 0x7F, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90};
+    std::memcpy(patched.data(), far_jump, 19);
+    CHECK(only_hooks_differ(patched.data(), run.data(), run.size(), 32));
+    // Too little left unchanged to say it is the same code.
+    CHECK(!only_hooks_differ(patched.data(), run.data(), 30, 32));
+    // radio_station_track starts with its own jmp rel32: another mod retargeting it changes only the offset.
+    const std::vector<std::uint8_t> track = original_of(et::kStationTrack.rva);
+    CHECK(track.size() == 0x40 && track[0] == 0xE9);
+    live = track;
+    live[1] = 0x77;
+    live[3] = 0x9A;
+    CHECK(only_hooks_differ(live.data(), track.data(), live.size(), 32));
+    // An E9 byte the code already had (here in get_ped_inventory's call rel32) does not cover a change after it.
+    const std::vector<std::uint8_t> inventory = original_of(et::kGetPedInventory.rva);
+    live = inventory;
+    live[0x2A] ^= 0x40; // a change with no jump of a mod's in front of it
+    CHECK(!only_hooks_differ(live.data(), inventory.data(), live.size(), 32));
+}
+
 int main()
 {
     templates();
@@ -1207,6 +1326,8 @@ int main()
     held_for();
     ini_edits();
     log_scrub();
+    jumps();
+    hooked_code();
     std::printf("%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }

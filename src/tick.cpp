@@ -3,9 +3,13 @@
 #include <windows.h>
 
 #include <atomic>
+#include <cstdio>
+#include <cstring>
 #include <intrin.h>
 #include <iterator>
+#include <string>
 
+#include "engine_table.hpp"
 #include "hook.hpp"
 #include "log.hpp"
 #include "natives.hpp"
@@ -61,13 +65,115 @@ bool through_title()
     return false;
 }
 
+// A module that runs the game's scripts in place of the game's own script thread function: one whose
+// code that function's start now jumps to. VISE's vise_core.dll does, and makes the scripts' native
+// calls itself, through a stub the stack walk cannot see past, so through_title never finds the game.
+// Looked for at the first call from outside the game, then again every few seconds until found (a
+// loader may come in late).
+std::atomic<std::uintptr_t> g_runner_base{0}, g_runner_end{0};
+std::atomic<std::uint64_t> g_runner_looked{0};
+
+std::string where(const void* at);
+
+void find_runner()
+{
+    using namespace engine_table;
+    const pe::Image& image = natives::image();
+    if (!image.ok(kScriptThreadRun, sizeof kScriptThreadRunHead + sizeof kScriptThreadRunBody))
+        return;
+    const std::uint8_t* code = image.bytes + kScriptThreadRun;
+    if (std::memcmp(code + sizeof kScriptThreadRunHead, kScriptThreadRunBody, sizeof kScriptThreadRunBody) != 0)
+        return; // not build 1.0.2.1
+    if (std::memcmp(code, kScriptThreadRunHead, sizeof kScriptThreadRunHead) == 0)
+        return; // the game's own start: nothing runs the scripts in its place
+    const std::uintptr_t to = hook::follow_jumps(natives::title().base + kScriptThreadRun);
+    void* base = nullptr;
+    if (!to || !RtlPcToFileHeader(reinterpret_cast<void*>(to), &base) || !base || in_title(base) || in_self(base))
+        return;
+    std::uintptr_t size = 0;
+    __try {
+        const auto* dos = static_cast<const IMAGE_DOS_HEADER*>(base);
+        size = reinterpret_cast<const IMAGE_NT_HEADERS*>(static_cast<const std::uint8_t*>(base) + dos->e_lfanew)->OptionalHeader.SizeOfImage;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return;
+    }
+    if (!size)
+        return;
+    g_runner_end.store(reinterpret_cast<std::uintptr_t>(base) + size, std::memory_order_relaxed);
+    g_runner_base.store(reinterpret_cast<std::uintptr_t>(base), std::memory_order_release);
+}
+
+bool from_runner(const void* caller)
+{
+    std::uintptr_t base = g_runner_base.load(std::memory_order_acquire);
+    if (!base) {
+        const std::uint64_t now = GetTickCount64(), looked = g_runner_looked.load(std::memory_order_relaxed);
+        if (looked && now - looked < 5000)
+            return false;
+        g_runner_looked.store(now, std::memory_order_relaxed);
+        find_runner();
+        base = g_runner_base.load(std::memory_order_acquire);
+        if (!base)
+            return false;
+        NRP_LOG("tick: the game's script thread function jumps to %s, which runs the game's scripts (VISE does): its calls count as theirs",
+            where(reinterpret_cast<void*>(hook::follow_jumps(natives::title().base + engine_table::kScriptThreadRun))).c_str());
+    }
+    const auto at = reinterpret_cast<std::uintptr_t>(caller);
+    return at >= base && at < g_runner_end.load(std::memory_order_relaxed);
+}
+
+// A code address as the log names it: in the game, in a module, or neither.
+std::string where(const void* at)
+{
+    char text[160];
+    if (in_title(at)) {
+        std::snprintf(text, sizeof text, "game+0x%llX", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(at) - natives::title().base));
+        return text;
+    }
+    void* base = nullptr;
+    wchar_t path[MAX_PATH];
+    if (RtlPcToFileHeader(const_cast<void*>(at), &base) && base && GetModuleFileNameW(static_cast<HMODULE>(base), path, MAX_PATH)) {
+        const wchar_t* name = path;
+        for (const wchar_t* c = path; *c; ++c)
+            if (*c == L'\\' || *c == L'/')
+                name = c + 1;
+        std::string narrow;
+        for (; *name; ++name)
+            narrow += *name < 0x80 ? static_cast<char>(*name) : '?';
+        std::snprintf(text, sizeof text, "%s+0x%llX", narrow.c_str(),
+            static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(at) - reinterpret_cast<std::uintptr_t>(base)));
+        return text;
+    }
+    std::snprintf(text, sizeof text, "0x%llX (no module)", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(at)));
+    return text;
+}
+
+// The first few calls not counted, and the frames above them: when Discord never leaves "In menus",
+// this says what calls the game's natives in place of its scripts (another mod's script engine?).
+std::atomic<int> g_not_counted{0};
+void say_not_counted(const void* caller, int slot)
+{
+    if (g_not_counted.fetch_add(1, std::memory_order_relaxed) >= 3)
+        return;
+    void* frames[16];
+    const USHORT got = RtlCaptureStackBackTrace(0, 16, frames, nullptr);
+    std::string above;
+    for (USHORT i = 0; i < got; ++i)
+        if (!in_self(frames[i]))
+            above += " < " + where(frames[i]);
+    NRP_LOG("tick: native 0x%016llX called from %s, not counted as the game's scripts; frames above:%s",
+        static_cast<unsigned long long>(g_native[slot]), where(caller).c_str(), above.empty() ? " none" : above.c_str());
+}
+
 void tick_from(void* caller, int slot)
 {
     static thread_local bool inside = false; // the tick calls natives itself
     if (inside)
         return;
-    if (!in_title(caller) && !through_title())
+    if (!in_title(caller) && !from_runner(caller) && !through_title()) {
+        say_not_counted(caller, slot);
         return;
+    }
     const std::uint64_t now = GetTickCount64();
     g_last_call.store(now, std::memory_order_relaxed);
     if (now - g_last_tick.load(std::memory_order_relaxed) < g_interval || g_busy.test_and_set(std::memory_order_acquire))

@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <string>
 
 #include "engine_table.hpp"
 #include "podcasts.hpp"
@@ -14,7 +15,26 @@ namespace nrp::engine {
 
 namespace {
 
-std::atomic<bool> g_ready{false}; // read by the Discord thread for the pause flag
+// Each experimental feature and the engine functions it calls (or whose bytes vouch for an address it
+// reads). One that another mod has hooked turns off only the features that need it: VISE hooks the
+// radio's and the text's, which leaves money, the mission, completion and the pause flag.
+enum Feature { kMoney, kMission, kCompletion, kPauseFlag, kSong, kFeatures };
+struct Needs {
+    const char* name;
+    engine_table::Function functions[5];
+    int count;
+};
+const Needs kNeeds[kFeatures] = {
+    {"money", {engine_table::kGetPedInventory, engine_table::kGetCurrencyBalance}, 2},
+    {"mission", {engine_table::kGetActiveMission}, 1},
+    {"completion", {engine_table::kStatIdGetInt}, 1},
+    {"pause flag", {engine_table::kIsGamePaused}, 1},
+    {"song", {engine_table::kGetPlayerRadioStation, engine_table::kStationTrack, engine_table::kSongLabel,
+                 engine_table::kArtistLabel, engine_table::kFindText},
+        5},
+};
+std::atomic<bool> g_on[kFeatures] = {}; // the pause flag is read by the Discord thread
+bool on(Feature f) { return g_on[f].load(std::memory_order_relaxed); }
 
 std::uintptr_t at(std::uint32_t rva) { return natives::title().base + rva; }
 
@@ -208,30 +228,62 @@ bool read_paused(bool* out)
 bool init()
 {
     const pe::Image& image = natives::image();
+    // Each function once: the 1.0.2.1 bytes, the 1.0.2.1 code with another mod's hook in it, or neither.
+    auto usable = [&](const engine_table::Function& f) {
+        return engine_table::matches(image, f) || engine_table::matches_hooked(image, f);
+    };
     for (const auto& f : engine_table::kAll) {
-        if (!engine_table::matches(image, f)) {
-            NRP_LOG("engine: %s is not the 1.0.2.1 code (another build, or hooked by another mod): no money, mission, progress, song or pause flag",
+        if (engine_table::matches(image, f))
+            continue;
+        if (engine_table::matches_hooked(image, f)) {
+            NRP_LOG("engine: %s has another mod's hook in it, around the 1.0.2.1 code: called through the hook, as the game calls it",
                 f.name);
-            g_ready = false;
-            return false;
+            continue;
         }
+        std::string lost;
+        for (const Needs& n : kNeeds)
+            for (int i = 0; i < n.count; ++i)
+                if (n.functions[i].rva == f.rva)
+                    lost += std::string(lost.empty() ? "" : ", ") + n.name;
+        NRP_LOG("engine: %s is not the 1.0.2.1 code (another build, or changed by another mod): no %s", f.name, lost.c_str());
     }
-    NRP_LOG("engine: build 1.0.2.1's cash, mission, stats, radio and pause functions are in place");
-    g_ready = true;
-    return true;
+    std::string in_use, off;
+    int count = 0;
+    for (int f = 0; f < kFeatures; ++f) {
+        bool all = true;
+        for (int i = 0; i < kNeeds[f].count; ++i)
+            all = all && usable(kNeeds[f].functions[i]);
+        g_on[f].store(all, std::memory_order_relaxed);
+        std::string& to = all ? in_use : off;
+        to += std::string(to.empty() ? "" : ", ") + kNeeds[f].name;
+        count += all;
+    }
+    if (count == kFeatures)
+        NRP_LOG("engine: build 1.0.2.1's cash, mission, stats, radio and pause functions are in place");
+    else if (count)
+        NRP_LOG("engine: in use: %s; off: %s", in_use.c_str(), off.c_str());
+    else
+        NRP_LOG("engine: not build 1.0.2.1: no money, mission, completion, song or pause flag");
+    return count > 0;
 }
 
-bool ready() { return g_ready; }
+bool ready()
+{
+    for (int f = 0; f < kFeatures; ++f)
+        if (on(static_cast<Feature>(f)))
+            return true;
+    return false;
+}
 
-bool paused(bool& out) { return g_ready && read_paused(&out); }
+bool paused(bool& out) { return on(kPauseFlag) && read_paused(&out); }
 
-bool cash(std::int64_t out[4]) { return g_ready && read_cash(out); }
+bool cash(std::int64_t out[4]) { return on(kMoney) && read_cash(out); }
 
-bool mission(std::uint32_t& out) { return g_ready && read_mission(&out); }
+bool mission(std::uint32_t& out) { return on(kMission) && read_mission(&out); }
 
 bool song(int slot, std::uint32_t station, std::string& title, std::string& artist, std::uint32_t labels[2])
 {
-    if (!g_ready || g_song_faulted)
+    if (!on(kSong) || g_song_faulted)
         return false;
     SongText text;
     const bool ok = read_song(slot, station, &text);
@@ -249,7 +301,7 @@ bool song(int slot, std::uint32_t station, std::string& title, std::string& arti
 bool progress(float& shown, float& base)
 {
     using namespace engine_table;
-    if (!g_ready)
+    if (!on(kCompletion))
         return false;
     if (g_progress_shown && read_float_stat(g_progress_shown, kStatTotalProgress, kStatProgressShown, kStatPrefixSinglePlayer, &shown)) {
         if (!g_progress_base || !read_float_stat(g_progress_base, kStatTotalProgress, 0, kStatPrefixSinglePlayer, &base))
