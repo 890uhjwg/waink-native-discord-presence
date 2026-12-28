@@ -710,6 +710,24 @@ void runners()
     CHECK_EQ(s.upscaler, "DLSS Quality");
     CHECK_EQ(s.framegen, "FSR FG 3x");
     CHECK_EQ(s.resolution, "2560\xC3\x97" "1440");
+    // Vodka and Vodka Continued as they write it now: the keys under [picture], after other sections' keys of the same name.
+    vodka.vars.clear();
+    vodka.files[L"D:\\g\\vodka\\data\\7952987A\\settings.ini"] =
+        "; The compatibility layer's settings\n[picture]\ndisplay_mode = borderless\nupscaler = dlss\nupscaler_mode = quality\n"
+        "ray_reconstruction = off\nframe_generation = 2x\nframe_generator = dlss\n[untested]\nupscaler = xess\n";
+    s = read_settings(identify(vodka.env()), vodka.env());
+    CHECK_EQ(s.upscaler, "DLSS Quality");
+    CHECK_EQ(s.framegen, "DLSS FG 2x");
+    CHECK(s.framegen_multiplier == 2);
+    // Ray Reconstruction on, from the file or LARP_RR.
+    vodka.files[L"D:\\g\\vodka\\data\\7952987A\\settings.ini"] =
+        "[picture]\nupscaler = dlss\nupscaler_mode = balanced\nray_reconstruction = on\nframe_generation = off\n";
+    s = read_settings(identify(vodka.env()), vodka.env());
+    CHECK_EQ(s.upscaler, "DLSS RR Balanced");
+    CHECK_EQ(s.framegen, "");
+    vodka.vars["LARP_RR"] = "off";
+    CHECK_EQ(read_settings(identify(vodka.env()), vodka.env()).upscaler, "DLSS Balanced");
+    vodka.vars.clear();
     // Without <exe dir>\data, %LOCALAPPDATA%\larp\data.
     vodka.files.clear();
     CHECK(identify(vodka.env()).settings == L"C:\\Users\\u\\AppData\\Local\\larp\\data\\7952987A\\settings.ini");

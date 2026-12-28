@@ -335,10 +335,19 @@ System read_settings(const Runner& r, const Environment& e)
     const Ini file = r.settings.empty() ? Ini() : Ini::parse(e.read(r.settings));
     switch (r.family) {
     case Family::Larp: {
+        // Vodka and larp keep these under [picture]; older builds wrote them at the top of the file.
+        auto picture = [&](const char* key, const char* variable) {
+            const std::string v = setting(e, file, "picture", key, variable);
+            return v.empty() ? trim(file.get("", key, "")) : v;
+        };
         s.resolution = resolution_text(trim(e.env("LARP_RESOLUTION")));
-        s.upscaler = upscaler_text(setting(e, file, "", "upscaler", "LARP_UPSCALER"), setting(e, file, "", "upscaler_mode", "LARP_UPSCALER_SCALE"));
-        s.framegen_multiplier = multiplier(setting(e, file, "", "frame_generation", "LARP_FRAME_GENERATION"));
-        s.framegen = framegen_text(setting(e, file, "", "frame_generator", "LARP_FRAME_GENERATOR"), s.framegen_multiplier);
+        std::string upscaler = picture("upscaler", "LARP_UPSCALER");
+        const std::string rr = lower(picture("ray_reconstruction", "LARP_RR"));
+        if (lower(upscaler) == "dlss" && (rr == "on" || rr == "1" || rr == "true"))
+            upscaler = "dlss-rr";
+        s.upscaler = upscaler_text(upscaler, picture("upscaler_mode", "LARP_UPSCALER_SCALE"));
+        s.framegen_multiplier = multiplier(picture("frame_generation", "LARP_FRAME_GENERATION"));
+        s.framegen = framegen_text(picture("frame_generator", "LARP_FRAME_GENERATOR"), s.framegen_multiplier);
         break;
     }
     case Family::LarpMoreBetter: {
