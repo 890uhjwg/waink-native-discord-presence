@@ -1,0 +1,13 @@
+name: Idea or request
+description: Something the mod could show or do.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should Discord show, or what should the mod do, and when? An example of the line you would like to see helps.
+      placeholder: |
+        Show "Swimming" when... / A setting to...
+    validations:
+      required: true

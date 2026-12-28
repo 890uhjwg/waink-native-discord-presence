@@ -326,7 +326,8 @@ Any part can go in either line, in any order, with any text around it. A part wh
 
    | Runner | Mods folder |
    |---|---|
-   | Vodka | `mods` beside `vodka.exe` (or `%LARP_MODS_DIR%`) |
+   | Vodka | `mods` beside `vodka.exe`, by default `%LOCALAPPDATA%\VODKA\mods` (or `%LARP_MODS_DIR%`) |
+   | Vodka Continued | `mods` beside `vodka-continued.exe`, by default `%LOCALAPPDATA%\Vodka Continued\mods` |
    | larp-more-better | `mods` in its install folder (beside `larp-launcher.exe`) |
    | larp, LarpCity, Dagorhir | `mods` in the runner's folder, or `%LOCALAPPDATA%\larp\mods` |
    | Clancy | `mods` in the runner's folder, or `%LOCALAPPDATA%\clancy\mods` |

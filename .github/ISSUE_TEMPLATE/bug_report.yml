@@ -1,0 +1,91 @@
+name: Something is wrong
+description: Discord shows the wrong thing, nothing at all, or the game misbehaves with the mod.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. The mod's log says what it found in the game and what it sent to Discord, so a report with the log can usually be fixed; one without it often cannot.
+
+        **To get the log:**
+        1. In the game, press **Insert**, press **E** until the **Extras** tab shows, and turn **Debug log** on. (Or set `debug = 1` under `[advanced]` in `waink-native-discord-presence.ini`.)
+        2. Play until the problem shows, then close the game.
+        3. Open your runner's `mods` folder: copy its line below into Explorer's address bar and press Enter. Then drag `waink-native-discord-presence.log` from there into the log box below.
+
+        | Runner | Mods folder |
+        |---|---|
+        | Vodka Continued | `%LOCALAPPDATA%\Vodka Continued\mods` |
+        | Vodka | `%LOCALAPPDATA%\VODKA\mods` |
+        | Darner | `%LOCALAPPDATA%\darner\mods` |
+        | VIctory | `%LOCALAPPDATA%\victory\mods` |
+        | Mothercore | `%LOCALAPPDATA%\mothercore\mods` |
+        | larp, LarpCity | `%LOCALAPPDATA%\larp\mods`, or `mods` in the runner's folder |
+        | Clancy | `%LOCALAPPDATA%\clancy\mods`, or `mods` in the runner's folder |
+        | larp-more-better | `mods` in its folder, beside `larp-launcher.exe` |
+
+        **Your privacy:** from version 0.4.0 the log writes your own folders as `%USERPROFILE%`, `%LOCALAPPDATA%` and `%APPDATA%`, so it never shows your Windows user name. With an older version, open the log in Notepad and replace `C:\Users\<your name>` with `%USERPROFILE%` before you attach it.
+
+  - type: input
+    id: version
+    attributes:
+      label: Mod version
+      description: The first line of the log says it ("waink-native-discord-presence 0.4.0 loaded"), and so does the top of the Insert menu.
+      placeholder: 0.4.0
+    validations:
+      required: true
+
+  - type: input
+    id: runner
+    attributes:
+      label: Runner and its version
+      description: What you start the game with.
+      placeholder: Vodka Continued 1.0, larp-more-better 0.8.1, Clancy...
+    validations:
+      required: true
+
+  - type: input
+    id: build
+    attributes:
+      label: Game build
+      description: The log's "engine:" line says whether the mod found 1.0.2.1. Money, chapter, completion and the song work only on that build.
+      value: 1.0.2.1
+    validations:
+      required: false
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: What you were doing in the game, what Discord showed, and what it should have shown. A screenshot of the Discord card or of the Insert menu helps.
+      placeholder: |
+        I was driving with the radio on. Discord stayed on "In menus" the whole time.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: The log
+      description: Drag waink-native-discord-presence.log here, with Debug log on (see above).
+      placeholder: Drop the file here; GitHub uploads it and puts a link in this box.
+    validations:
+      required: true
+
+  - type: textarea
+    id: mods
+    attributes:
+      label: Other mods
+      description: The other files in your mods folder. Another mod that hooks the game can get in the way.
+      placeholder: x3GPS.dll, x3Vice.dll...
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checked
+      options:
+        - label: The Discord desktop app was running (not Discord in a browser), with activity sharing on (User Settings → Activity Privacy).
+          required: true
+        - label: It happens with the latest release from the Releases page.
+          required: false
