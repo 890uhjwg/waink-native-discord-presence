@@ -339,7 +339,7 @@ Any part can go in either line, in any order, with any text around it. A part wh
 
 To remove it, delete the DLL.
 
-It writes what it does to `waink-native-discord-presence.log` beside the DLL. Look there first if nothing shows.
+It writes what it does to `waink-native-discord-presence.log` beside the DLL. Look there first if nothing shows. Your own folders show in it as `%USERPROFILE%`, `%LOCALAPPDATA%` and `%APPDATA%`, and your Windows user name inside any other path as `%USERNAME%`, so it is safe to attach to a bug report.
 
 ## The in-game menu
 

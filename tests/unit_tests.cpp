@@ -16,6 +16,7 @@
 #include "hook.hpp"
 #include "ini_edit.hpp"
 #include "joaat.hpp"
+#include "log.hpp"
 #include "missions.hpp"
 #include "vehicles.hpp"
 #include "places.hpp"
@@ -1152,6 +1153,38 @@ void ini_edits()
     CHECK(nrp::Config::from(nrp::Ini::parse(set(sample, "advanced", "menu_key", "0"))).menu_key == 0u);
 }
 
+void log_scrub()
+{
+    using nrp::log::Mask;
+    using nrp::log::scrub;
+    const std::vector<Mask> masks = {{"C:\\Users\\Jo\\AppData\\Local", "%LOCALAPPDATA%"}, {"C:\\Users\\Jo\\AppData\\Roaming", "%APPDATA%"},
+        {"C:\\Users\\Jo", "%USERPROFILE%"}, {"Jo", "%USERNAME%", true}};
+    // The account's folders, longest first.
+    CHECK_EQ(scrub("runner: Vodka 1.1.3 (C:\\Users\\Jo\\AppData\\Local\\Vodka Continued\\vodka-continued.exe), settings (none)", masks),
+        "runner: Vodka 1.1.3 (%LOCALAPPDATA%\\Vodka Continued\\vodka-continued.exe), settings (none)");
+    CHECK_EQ(scrub("settings C:\\Users\\Jo\\Games\\lmb.toml", masks), "settings %USERPROFILE%\\Games\\lmb.toml");
+    CHECK_EQ(scrub("in C:\\Users\\Jo", masks), "in %USERPROFILE%");
+    // In any case, with either slash.
+    CHECK_EQ(scrub("settings c:/users/JO/AppData/Roaming/larp/settings.toml", masks), "settings %APPDATA%/larp/settings.toml");
+    // The name as a whole part of another path.
+    CHECK_EQ(scrub("D:\\Users\\Jo\\mods and Z:\\home\\jo/mods", masks), "D:\\Users\\%USERNAME%\\mods and Z:\\home\\%USERNAME%/mods");
+    // Not the start of a longer name, and not outside a path.
+    CHECK_EQ(scrub("C:\\Users\\Joanna\\x and D:\\Jo2\\y", masks), "C:\\Users\\Joanna\\x and D:\\Jo2\\y");
+    CHECK_EQ(scrub("Jo is driving a Joby", masks), "Jo is driving a Joby");
+    CHECK_EQ(scrub("discord: \"Driving\" / \"Vice City\"", masks), "discord: \"Driving\" / \"Vice City\"");
+    // This account's own folders.
+    wchar_t profile[1024];
+    const DWORD n = GetEnvironmentVariableW(L"USERPROFILE", profile, 1024);
+    CHECK(n > 0 && n < 1024);
+    std::string mine;
+    for (DWORD i = 0; i < n; ++i)
+        mine += profile[i] < 0x80 ? static_cast<char>(profile[i]) : '?';
+    if (mine.find('?') == std::string::npos) {
+        CHECK_EQ(scrub(mine + "\\Desktop\\x.log", nrp::log::account_masks()), "%USERPROFILE%\\Desktop\\x.log");
+        CHECK_EQ(scrub(mine + "\\AppData\\Local\\Temp", nrp::log::account_masks()), "%LOCALAPPDATA%\\Temp");
+    }
+}
+
 int main()
 {
     templates();
@@ -1173,6 +1206,7 @@ int main()
     presets();
     held_for();
     ini_edits();
+    log_scrub();
     std::printf("%d passed, %d failed\n", g_passed, g_failed);
     return g_failed ? 1 : 0;
 }
